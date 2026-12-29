@@ -1,0 +1,176 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://sdd-assist.com/adr.json",
+    "title": "Architecture Decision Record Schema",
+    "description": "A comprehensive JSON schema that helps and guides AI coding agents understand requirements, business intent, arhitecture intent, context and decisions to generate useful and well-constrained specs without deviation",
+    "type": "object",
+    "properties": {
+        "adr": {
+            "type": "object",
+            "description": "Root container for all architecture decision records of a component",
+            "properties": {
+                "systemDesignDecisionRecord": {
+                    "type": "array",
+                    "description": "System design expressed as an architecture graph: an array of arch nodes, each pairing a componentDesignDecisionRecord with its communication edges to other components",
+                    "items": {
+                        "$ref": "#/$defs/archNodeDecisionRecord"
+                    },
+                    "x-integrity": "componentDesignDecisionRecord.id values MUST be unique across this array, and every edge.connectedToDecisionRecord MUST resolve to one of those ids"
+                }
+            }
+        }
+    },
+    "required": [
+        "adr"
+    ],
+    "$defs": {
+        "archEdge": {
+            "type": "object",
+            "description": "A communication edge from this component to another component design record",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "description": "Unique edge identifier"
+                },
+                "connectedToDecisionRecord": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_-]*$",
+                    "description": "id of the target componentDesignDecisionRecord this edge connects to. Referential integrity: MUST equal the 'id' of another componentDesignDecisionRecord within the same systemDesignDecisionRecord array — enforced by schema validation tooling (x-integrity), not by JSON Schema alone",
+                    "x-integrity": "must-reference-existing-component-id"
+                },
+                "connectedByDecisionRecord": {
+                    "type": "string",
+                    "enum": [
+                        "REST_HTTP_API",
+                        "GRAPHQL",
+                        "GRPC",
+                        "SOAP",
+                        "MESSAGE_QUEUE_P2P",
+                        "PUB_SUB_BROKER",
+                        "EVENT_STREAMING",
+                        "WEBHOOK",
+                        "ESB",
+                        "WEBSOCKET",
+                        "SSE",
+                        "WEBRTC",
+                        "SHARED_DATABASE",
+                        "CDC",
+                        "DISTRIBUTED_CACHE",
+                        "OBJECT_STORAGE",
+                        "ETL_BATCH_PIPELINE",
+                        "DISTRIBUTED_LEDGER",
+                        "API_GATEWAY",
+                        "SERVICE_MESH",
+                        "BFF",
+                        "WORKFLOW_ORCHESTRATION",
+                        "DISTRIBUTED_COORDINATION"
+                    ],
+                    "description": "Communication mechanism carrying this edge"
+                },
+                "direction": {
+                    "type": "string",
+                    "enum": [
+                        "OUTBOUND",
+                        "INBOUND",
+                        "BIDIRECTIONAL"
+                    ],
+                    "description": "Direction relative to this component"
+                },
+                "description": {
+                    "type": "string",
+                    "description": "What flows over this edge, protocol details, SLAs"
+                },
+                "dataClassifications": {
+                    "type": "array",
+                    "description": "Data classifications that flow over this edge — drives encryption, masking, and compliance requirements",
+                    "items": { "$ref": "#/$defs/dataClassification" },
+                    "uniqueItems": true
+                },
+                "authentication": {
+                    "type": "array",
+                    "description": "Authentication methods required for callers/consumers on this edge",
+                    "items": { "$ref": "#/$defs/authMethod" },
+                    "uniqueItems": true
+                },
+                "authorization": {
+                    "type": "array",
+                    "description": "Authorization models enforced on this edge",
+                    "items": { "$ref": "#/$defs/authorizationModel" },
+                    "uniqueItems": true
+                }
+            },
+            "required": [
+                "connectedToDecisionRecord",
+                "connectedByDecisionRecord"
+            ]
+        },
+        "archNodeDecisionRecord": {
+            "type": "object",
+            "description": "A node in the system architecture graph — one component design record plus its edges to other components",
+            "properties": {
+                "componentDesignDecisionRecord": {
+                    "type": "object",
+                    "description": "The component's design decision record (see componentDesignDecisionRecord.json)",
+                    "$ref": "componentDesignDecisionRecord.json"
+                },
+                "edges": {
+                    "type": "array",
+                    "description": "Communication edges from this component to other components",
+                    "items": {
+                        "$ref": "#/$defs/archEdge"
+                    }
+                }
+            },
+            "required": [
+                "componentDesignDecisionRecord",
+                "edges"
+            ]
+        },
+        "dataClassification": {
+            "type": "string",
+            "enum": [
+                "PII",
+                "PCI_DSS",
+                "PAYMENT_CARD_DATA",
+                "FINANCIAL_DATA",
+                "HEALTH_DATA",
+                "CREDENTIALS_SECRETS",
+                "CONFIDENTIAL_BUSINESS",
+                "PUBLIC"
+            ],
+            "description": "Data classification handled by this edge/record"
+        },
+        "authMethod": {
+            "type": "string",
+            "enum": [
+                "API_KEY",
+                "BASIC_AUTH",
+                "OAUTH2_CLIENT_CREDENTIALS",
+                "OAUTH2_AUTHORIZATION_CODE",
+                "OIDC_JWT_BEARER",
+                "MUTUAL_TLS",
+                "HMAC_REQUEST_SIGNING",
+                "AWS_SIGV4",
+                "SAML",
+                "SESSION_COOKIE",
+                "NONE_INTERNAL_TRUST"
+            ],
+            "description": "Authentication method"
+        },
+        "authorizationModel": {
+            "type": "string",
+            "enum": [
+                "RBAC",
+                "ABAC",
+                "POLICY_AS_CODE",
+                "SCOPE_BASED",
+                "ACL",
+                "CAPABILITY_BASED",
+                "MACAROON",
+                "OWNERSHIP_CHECK",
+                "NONE"
+            ],
+            "description": "Authorization model"
+        }
+    }
+}
