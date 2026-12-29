@@ -1,0 +1,273 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://sdd-assist.com/common.json",
+    "title": "SDD Shared Architecture Definitions",
+    "description": "Shared enums, identifiers, security primitives, and quantitative types referenced by adr.json and componentDesignDecisionRecord.json.",
+    "$defs": {
+        "slugId": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "minLength": 2,
+            "maxLength": 80,
+            "description": "Stable lowercase slug identifier used for cross-referencing across records"
+        },
+        "dataClassification": {
+            "type": "string",
+            "enum": [
+                "PII",
+                "PAYMENT_CARD_DATA",
+                "FINANCIAL_DATA",
+                "HEALTH_DATA",
+                "CREDENTIALS_SECRETS",
+                "CONFIDENTIAL_BUSINESS",
+                "PUBLIC"
+            ],
+            "description": "Intrinsic sensitivity classification of data (compliance frameworks such as PCI-DSS or GDPR belong in dataGovernanceDecisionRecord.policies)"
+        },
+        "authMethod": {
+            "type": "string",
+            "enum": [
+                "API_KEY",
+                "BASIC_AUTH",
+                "OAUTH2_CLIENT_CREDENTIALS",
+                "OAUTH2_AUTHORIZATION_CODE",
+                "OIDC_JWT_BEARER",
+                "MUTUAL_TLS",
+                "HMAC_REQUEST_SIGNING",
+                "AWS_SIGV4",
+                "SAML",
+                "SESSION_COOKIE",
+                "NONE_INTERNAL_TRUST"
+            ],
+            "description": "Supported authentication mechanism"
+        },
+        "authorizationModel": {
+            "type": "string",
+            "enum": [
+                "RBAC",
+                "ABAC",
+                "POLICY_AS_CODE",
+                "SCOPE_BASED",
+                "ACL",
+                "CAPABILITY_BASED",
+                "MACAROON",
+                "OWNERSHIP_CHECK",
+                "NONE"
+            ],
+            "description": "Supported authorization enforcement model"
+        },
+        "authRequirement": {
+            "type": "object",
+            "description": "Authentication requirement with explicit logical combination semantics",
+            "properties": {
+                "mode": {
+                    "type": "string",
+                    "enum": [
+                        "ALL_OF",
+                        "ANY_OF"
+                    ],
+                    "default": "ANY_OF",
+                    "description": "ALL_OF requires every listed method simultaneously (e.g., MUTUAL_TLS + OIDC_JWT_BEARER); ANY_OF accepts any single listed method"
+                },
+                "methods": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/authMethod"
+                    },
+                    "minItems": 1,
+                    "uniqueItems": true
+                }
+            },
+            "required": [
+                "mode",
+                "methods"
+            ],
+            "additionalProperties": false
+        },
+        "authzRequirement": {
+            "type": "object",
+            "description": "Authorization requirement with explicit logical combination semantics",
+            "properties": {
+                "mode": {
+                    "type": "string",
+                    "enum": [
+                        "ALL_OF",
+                        "ANY_OF"
+                    ],
+                    "default": "ALL_OF",
+                    "description": "ALL_OF requires all listed authorization checks to pass; ANY_OF requires at least one to pass"
+                },
+                "models": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/authorizationModel"
+                    },
+                    "minItems": 1,
+                    "uniqueItems": true
+                }
+            },
+            "required": [
+                "mode",
+                "models"
+            ],
+            "additionalProperties": false
+        },
+        "communicationProtocol": {
+            "type": "string",
+            "enum": [
+                "REST_HTTP_API",
+                "GRAPHQL",
+                "GRPC",
+                "SOAP",
+                "MESSAGE_QUEUE_P2P",
+                "PUB_SUB_BROKER",
+                "EVENT_STREAMING",
+                "WEBHOOK",
+                "WEBSOCKET",
+                "SSE",
+                "WEBRTC",
+                "SHARED_DATABASE",
+                "CDC",
+                "DISTRIBUTED_CACHE",
+                "OBJECT_STORAGE",
+                "ETL_BATCH_PIPELINE",
+                "DISTRIBUTED_LEDGER",
+                "WORKFLOW_ORCHESTRATION",
+                "DISTRIBUTED_COORDINATION"
+            ],
+            "description": "Transport or integration protocol carrying traffic between two nodes"
+        },
+        "intermediaryType": {
+            "type": "string",
+            "enum": [
+                "API_GATEWAY",
+                "SERVICE_MESH",
+                "BFF",
+                "ESB",
+                "LOAD_BALANCER",
+                "NONE"
+            ],
+            "description": "Optional routing or mediation layer traversed by an edge when not modeled as its own graph node"
+        },
+        "logLevel": {
+            "type": "string",
+            "enum": [
+                "TRACE",
+                "DEBUG",
+                "INFO",
+                "WARNING",
+                "ERROR",
+                "FATAL"
+            ],
+            "description": "Standard severity level supported across logging libraries"
+        },
+        "consistencyModel": {
+            "type": "string",
+            "enum": [
+                "STRONG",
+                "EVENTUAL",
+                "SESSION"
+            ],
+            "description": "Data consistency guarantee"
+        },
+        "measurementQuantity": {
+            "type": "object",
+            "description": "A non-negative measured quantity with unit and optional window",
+            "properties": {
+                "value": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "Measured numeric value"
+                },
+                "unit": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Unit of measurement, e.g. rows, GB, events/sec, req/sec"
+                },
+                "window": {
+                    "type": "string",
+                    "description": "Measurement window or horizon, e.g. per-day, 12-month projection"
+                }
+            },
+            "required": [
+                "value",
+                "unit"
+            ],
+            "additionalProperties": false
+        },
+        "comparisonOperator": {
+            "type": "string",
+            "enum": [
+                "LT",
+                "LTE",
+                "GT",
+                "GTE",
+                "EQ"
+            ],
+            "default": "LT",
+            "description": "Comparison operator for numeric targets"
+        },
+        "percentileTarget": {
+            "type": "object",
+            "description": "A structured percentile target in the parent metric's unit",
+            "properties": {
+                "percentile": {
+                    "type": "string",
+                    "pattern": "^p(50|75|90|95|99(\\.[0-9]+)?)$",
+                    "description": "Percentile label, e.g. p50, p95, p99, p99.9"
+                },
+                "value": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "Target/budget value in the parent metric's unit"
+                },
+                "operator": {
+                    "$ref": "#/$defs/comparisonOperator"
+                }
+            },
+            "required": [
+                "percentile",
+                "value"
+            ],
+            "additionalProperties": false
+        },
+        "errorSpec": {
+            "type": "object",
+            "description": "Machine-readable error contract",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "pattern": "^[A-Z][A-Z0-9_]*$",
+                    "description": "Stable UPPER_SNAKE_CASE error code"
+                },
+                "message": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Human-readable error description"
+                },
+                "httpStatus": {
+                    "type": "integer",
+                    "minimum": 400,
+                    "maximum": 599,
+                    "description": "Optional HTTP status code when exposed over HTTP"
+                }
+            },
+            "required": [
+                "code",
+                "message"
+            ],
+            "additionalProperties": false
+        },
+        "jsonSchemaDocument": {
+            "allOf": [
+                {
+                    "type": "object"
+                },
+                {
+                    "$ref": "https://json-schema.org/draft/2020-12/schema"
+                }
+            ],
+            "description": "Valid JSON Schema (Draft 2020-12) object defining a data payload or model structure"
+        }
+    }
+}

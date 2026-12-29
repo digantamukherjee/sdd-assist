@@ -2,154 +2,148 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://sdd-assist.com/componentDesignDecisionRecord.json",
     "title": "Component Design Decision Record Schema",
-    "description": "Design decision record for a single component — responsibilities, communication, auth, data models, security, metrics, logging, audit, SBOM, infrastructure. Referenced by archNodeDecisionRecord entries in adr.json.",
+    "description": "Authoritative design constraints for a single owned component. Referenced by adr.json#/$defs/systemDesignDecisionRecord. Precedence for security controls: interfaceContract.securityOverride > archEdge override > component default.",
     "type": "object",
     "properties": {
         "id": {
+            "$ref": "common.json#/$defs/slugId",
+            "description": "Unique identifier for this component across the system architecture graph"
+        },
+        "name": {
             "type": "string",
-            "description": "Unique identifier for this component design record (slug format). Referenced by connectedToDecisionRecord on edges; must be unique across all componentDesignDecisionRecord entries.",
-            "pattern": "^[a-z][a-z0-9_-]*$"
+            "minLength": 1,
+            "description": "Human-readable component name"
+        },
+        "implementationContext": {
+            "type": "object",
+            "description": "Codebase boundaries and tech stack guiding where and how coding agents implement this component",
+            "properties": {
+                "repositoryPath": {
+                    "type": "string",
+                    "description": "Directory or repository path owning this component's code, e.g. services/payments/"
+                },
+                "language": {
+                    "type": "string",
+                    "description": "Primary programming language and version, e.g. Python 3.12, Go 1.24"
+                },
+                "framework": {
+                    "type": "string",
+                    "description": "Primary application framework, e.g. FastAPI, Spring Boot 3.4"
+                }
+            },
+            "required": [
+                "language"
+            ],
+            "additionalProperties": false
         },
         "primaryResponsibilityDecisionRecord": {
             "type": "array",
-            "description": "The primary responsibility of this component, expressed as a list of use cases",
+            "minItems": 1,
+            "description": "Use cases this component is explicitly responsible for fulfilling",
             "items": {
                 "$ref": "#/$defs/useCase"
-            }
+            },
+            "x-integrity": "useCase.id values MUST be unique within this component"
         },
         "nonResponsibilityDecisionRecord": {
             "type": "array",
-            "description": "What this component should never do. Acts as a negative prompt for the coding agent to avoid deviating from the intent and introducing capabilities that should not be here.",
+            "description": "Explicit negative constraints: capabilities, side effects, or domains this component MUST NEVER implement",
             "items": {
-                "type": "string"
-            }
-        },
-        "inputsDecisionRecord": {
-            "type": "array",
-            "description": "Inputs into the system — each entry describes a data contract the component accepts, including the schema of the object",
-            "items": {
-                "$ref": "#/$defs/inputContract"
-            }
-        },
-        "outputsDecisionRecord": {
-            "type": "array",
-            "description": "Outputs from the system — each entry describes a data contract the component produces, including the schema of the object",
-            "items": {
-                "$ref": "#/$defs/outputContract"
-            }
-        },
-        "communicationPatternsDecisionRecord": {
-            "type": "array",
-            "description": "Communication patterns this component can use (push/pull, message queue, API, RPC, etc.), each optionally associated with the use cases it serves",
-            "items": {
-                "$ref": "#/$defs/communicationPattern"
-            }
+                "type": "string",
+                "minLength": 1
+            },
+            "uniqueItems": true
         },
         "authenticationDecisionRecord": {
-            "type": "array",
-            "description": "How systems communicating with this component authenticate — one or more of the supported authentication methods",
-            "items": {
-                "$ref": "#/$defs/authMethod"
-            },
-            "uniqueItems": true
+            "$ref": "common.json#/$defs/authRequirement",
+            "description": "Default authentication requirement enforced on all exposed interfaces of this component unless overridden at edge or interface level"
         },
         "authorizationDecisionRecord": {
-            "type": "array",
-            "description": "How systems communicating with this component authorize themselves — one or more of the supported authorization models",
-            "items": {
-                "$ref": "#/$defs/authorizationModel"
-            },
-            "uniqueItems": true
+            "$ref": "common.json#/$defs/authzRequirement",
+            "description": "Default authorization requirement enforced on all exposed interfaces of this component unless overridden at edge, interface, or data-access level"
         },
         "containedDataModelsDecisionRecord": {
             "type": "array",
-            "description": "Data models that originate in this component and whose lifecycle is strictly maintained in this system. No other system or component should be concerned with or responsible for these data models.",
+            "description": "Data models originating in this component whose lifecycle is strictly owned here. Retention rules are defined centrally in dataContractDecisionRecord.dataRetentionDecisionRecord.",
             "items": {
                 "$ref": "#/$defs/ownedDataModel"
-            }
+            },
+            "x-integrity": "ownedDataModel.id values MUST be unique within this component"
         },
         "securityDecisionRecord": {
             "type": "array",
-            "description": "Security implementations required for this component — controls for data at rest and in motion, plus the data classifications the component handles (e.g. PCI-DSS, PII)",
+            "description": "Component-level security controls for data at rest, in transit, and in use (excluding audit logging, secrets stores, mTLS auth, and rate limiting, which have dedicated records)",
             "items": {
                 "$ref": "#/$defs/securityControl"
             }
         },
         "systemMetricsDecisionRecord": {
             "type": "array",
-            "description": "System metrics to be captured for this component — golden signals (traffic, latency, errors, saturation) plus SLO/SLI/SLA targets, percentiles, runbooks, and alerting",
+            "description": "Operational metrics (golden signals, SLI/SLO/SLA targets, alerting, runbooks)",
             "items": {
                 "$ref": "#/$defs/systemMetric"
-            }
+            },
+            "x-integrity": "systemMetric.id values MUST be unique within this component"
         },
         "businessMetricsDecisionRecord": {
             "type": "array",
-            "description": "Business metrics to be captured for this component — each tied to an OKR (business outcome, outcome intent, duration window) with measurement value, unit, storage and monitoring",
+            "description": "Business metrics tied to OKRs",
             "items": {
                 "$ref": "#/$defs/businessMetric"
-            }
+            },
+            "x-integrity": "businessMetric.id values MUST be unique within this component"
         },
         "loggingDecisionRecord": {
-            "type": "object",
-            "description": "Logging and distributed tracing design for this component — what to log, library, levels, secret masking, spans/traces for cross-component and agentic traceability",
-            "$ref": "#/$defs/loggingConfig"
+            "$ref": "#/$defs/loggingConfig",
+            "description": "Structured logging, secret masking, and distributed tracing configuration"
         },
         "auditTrailDecisionRecord": {
-            "type": "object",
-            "description": "Audit trail design — whether needed for legal or retrospective use, retention, integrity, storage, and what to capture",
-            "$ref": "#/$defs/auditTrailConfig"
+            "$ref": "#/$defs/auditTrailConfig",
+            "description": "Authoritative audit trail decision record for compliance, legal, and retrospective requirements"
         },
         "sbomDecisionRecord": {
-            "type": "object",
-            "description": "SBOM (Software Bill of Materials) decision record for this component",
-            "$ref": "#/$defs/sbomConfig"
+            "$ref": "#/$defs/sbomConfig",
+            "description": "Software Bill of Materials (SBOM), vulnerability scanning, and license compliance decisions"
         },
         "infrastructureDecisionRecord": {
-            "type": "object",
-            "description": "Deployment and infrastructure decisions for this component — where it deploys, compute model, resource allocation, scaling, availability, and IaC",
-            "$ref": "#/$defs/infrastructureConfig"
+            "$ref": "#/$defs/infrastructureConfig",
+            "description": "Deployment target, compute model, resources, scaling, availability, networking, secrets management, and IaC decisions"
         },
         "dataContractDecisionRecord": {
             "type": "object",
-            "description": "Data contracts and data management decisions — schemas, APIs, evolution rules, database/volume/throughput/retention/governance/access/query/lineage",
+            "description": "Single source of truth for data schemas, exposed/consumed interface contracts, database choices, capacity, retention, governance, access, query patterns, and lineage",
             "properties": {
-                "dataSchemaRecord": {
+                "dataSchemas": {
                     "type": "array",
-                    "description": "Data schemas used in the system, each with a well-defined name and JSON schema",
+                    "description": "Canonical named JSON Schemas referenced by interfaceContracts and containedDataModelsDecisionRecord",
                     "items": {
                         "$ref": "#/$defs/dataSchema"
-                    }
+                    },
+                    "x-integrity": "dataSchema.id values MUST be unique within this component"
                 },
-                "apiContracts": {
+                "interfaceContracts": {
                     "type": "array",
-                    "description": "APIs exposed/consumed by this component with associated schemas, security parameters, and metrics",
+                    "description": "All exposed and consumed interfaces (HTTP, gRPC, GraphQL, Event, Batch) for this component. Replaces separate input/output/communication pattern lists.",
                     "items": {
-                        "$ref": "#/$defs/apiContract"
-                    }
+                        "$ref": "#/$defs/interfaceContract"
+                    },
+                    "x-integrity": "interfaceContract.id values MUST be unique within this component"
                 },
                 "apiEvolutionDecisionRecord": {
-                    "type": "object",
-                    "description": "API evolution rules — versioning, backward compatibility, deprecation timelines; applies to all APIs of this component",
                     "$ref": "#/$defs/apiEvolutionPolicy"
                 },
                 "databaseDecisionRecord": {
-                    "type": "object",
-                    "description": "Database decision — type of DB needed and chosen DB tool",
                     "$ref": "#/$defs/databaseChoice"
                 },
                 "dataVolumeDecisionRecord": {
                     "type": "object",
-                    "description": "Capacity plan — data volume for this component",
+                    "description": "Data volume capacity plan",
                     "properties": {
                         "current": {
-                            "type": "object",
-                            "description": "Current data volume",
-                            "$ref": "#/$defs/measurementQuantity"
+                            "$ref": "common.json#/$defs/measurementQuantity"
                         },
                         "projected": {
-                            "type": "object",
-                            "description": "Projected data volume at the planning horizon",
-                            "$ref": "#/$defs/measurementQuantity"
+                            "$ref": "common.json#/$defs/measurementQuantity"
                         },
                         "growthAssumption": {
                             "type": "string",
@@ -162,72 +156,1531 @@
                     },
                     "required": [
                         "current"
-                    ]
+                    ],
+                    "additionalProperties": false
                 },
                 "dataThroughputDecisionRecord": {
                     "type": "object",
-                    "description": "Throughput capacity — ingest and query rates",
+                    "description": "Sustained and peak throughput capacity plan",
                     "properties": {
                         "ingest": {
-                            "type": "object",
-                            "description": "Sustained ingest/write rate",
-                            "$ref": "#/$defs/measurementQuantity"
+                            "$ref": "common.json#/$defs/measurementQuantity"
                         },
                         "query": {
-                            "type": "object",
-                            "description": "Sustained query/read rate",
-                            "$ref": "#/$defs/measurementQuantity"
+                            "$ref": "common.json#/$defs/measurementQuantity"
                         },
                         "peak": {
-                            "type": "object",
-                            "description": "Peak throughput expected",
-                            "$ref": "#/$defs/measurementQuantity"
+                            "$ref": "common.json#/$defs/measurementQuantity"
                         },
                         "burstTolerance": {
                             "type": "string",
                             "description": "Tolerance for short bursts above sustained rates"
                         }
-                    }
+                    },
+                    "additionalProperties": false
                 },
                 "dataRetentionDecisionRecord": {
-                    "type": "object",
-                    "description": "Data retention — how long data is kept, per-model overrides, purge mechanism",
                     "$ref": "#/$defs/dataRetentionPolicy"
                 },
                 "dataGovernanceDecisionRecord": {
-                    "type": "object",
-                    "description": "Data governance — classifications, ownership/steward, quality rules, applicable policies",
                     "$ref": "#/$defs/governancePolicy"
                 },
                 "dataAccessDecisionRecord": {
-                    "type": "object",
-                    "description": "Data access — who/what can read/write/delete this component's data and under what constraints",
                     "$ref": "#/$defs/dataAccessPolicy"
                 },
                 "dataQueryDecisionRecord": {
-                    "type": "object",
-                    "description": "Data query — expected query patterns, latency targets tied to SLA, index/read strategy",
                     "$ref": "#/$defs/dataQueryPolicy"
                 },
                 "dataLineageDecisionRecord": {
-                    "type": "object",
-                    "description": "Data lineage — tracking method, ontology, and traceability of data flow/relations across components",
                     "$ref": "#/$defs/lineagePolicy"
                 }
-            }
+            },
+            "additionalProperties": false
         }
     },
     "required": [
-        "id"
+        "id",
+        "name",
+        "primaryResponsibilityDecisionRecord",
+        "nonResponsibilityDecisionRecord",
+        "authenticationDecisionRecord",
+        "authorizationDecisionRecord"
     ],
+    "additionalProperties": false,
     "$defs": {
-        "sbomConfig": {
+        "useCase": {
             "type": "object",
-            "description": "SBOM (Software Bill of Materials) decision record — format, generation, vulnerability scanning, license compliance, storage, and consumption for this component",
+            "description": "A single responsibility use case with stable ID for cross-referencing by interfaceContracts",
+            "properties": {
+                "id": {
+                    "$ref": "common.json#/$defs/slugId"
+                },
+                "intent": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Concise summary of what the actor is trying to achieve"
+                },
+                "description": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Detailed behavioral specification and acceptance criteria"
+                },
+                "validation": {
+                    "type": "array",
+                    "description": "Domain validation rules enforced for this use case",
+                    "items": {
+                        "type": "string",
+                        "minLength": 1
+                    }
+                },
+                "errors": {
+                    "type": "array",
+                    "description": "Domain errors this use case can produce",
+                    "items": {
+                        "$ref": "common.json#/$defs/errorSpec"
+                    }
+                }
+            },
+            "required": [
+                "id",
+                "intent",
+                "description",
+                "validation",
+                "errors"
+            ],
+            "additionalProperties": false
+        },
+        "schemaRef": {
+            "type": "object",
+            "description": "Either a reference to a registered dataSchemas entry OR a one-off inline JSON Schema—never both",
+            "oneOf": [
+                {
+                    "properties": {
+                        "schemaId": {
+                            "$ref": "common.json#/$defs/slugId",
+                            "description": "References dataContractDecisionRecord.dataSchemas[].id",
+                            "x-integrity": "must-reference-existing-data-schema-id"
+                        },
+                        "version": {
+                            "type": "string",
+                            "description": "Expected schema version, e.g. v1 or 1.0.0"
+                        }
+                    },
+                    "required": [
+                        "schemaId"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "properties": {
+                        "inlineSchema": {
+                            "$ref": "common.json#/$defs/jsonSchemaDocument"
+                        }
+                    },
+                    "required": [
+                        "inlineSchema"
+                    ],
+                    "additionalProperties": false
+                }
+            ]
+        },
+        "dataSchema": {
+            "type": "object",
+            "description": "A canonical, reusable JSON Schema registered for this component",
+            "properties": {
+                "id": {
+                    "$ref": "common.json#/$defs/slugId"
+                },
+                "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Human-readable schema name, e.g. spend_transaction.v1"
+                },
+                "description": {
+                    "type": "string",
+                    "description": "What this payload or entity represents"
+                },
+                "jsonSchema": {
+                    "$ref": "common.json#/$defs/jsonSchemaDocument"
+                },
+                "version": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Schema version identifier"
+                },
+                "dataClassifications": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "common.json#/$defs/dataClassification"
+                    },
+                    "uniqueItems": true,
+                    "description": "Optional field-level/payload-level classification subset"
+                },
+                "ownerComponentId": {
+                    "$ref": "common.json#/$defs/slugId",
+                    "description": "Component ID that owns the canonical definition of this schema",
+                    "x-integrity": "must-reference-existing-node-id"
+                }
+            },
+            "required": [
+                "id",
+                "name",
+                "version",
+                "jsonSchema"
+            ],
+            "additionalProperties": false
+        },
+        "ownedDataModel": {
+            "type": "object",
+            "description": "A data model whose lifecycle is strictly owned by this component",
+            "properties": {
+                "id": {
+                    "$ref": "common.json#/$defs/slugId"
+                },
+                "name": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "description": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "schemaRef": {
+                    "$ref": "#/$defs/schemaRef"
+                },
+                "lifecycleStates": {
+                    "type": "array",
+                    "description": "Ordered or valid lifecycle states this component manages, e.g. [DRAFT, ACTIVE, RETIRED]",
+                    "items": {
+                        "type": "string",
+                        "minLength": 1
+                    },
+                    "uniqueItems": true
+                },
+                "lifecycleRules": {
+                    "type": "string",
+                    "description": "Allowed state transitions and invariants"
+                }
+            },
+            "required": [
+                "id",
+                "name",
+                "description",
+                "schemaRef"
+            ],
+            "additionalProperties": false
+        },
+        "interfaceContract": {
+            "type": "object",
+            "description": "Unified contract for an interface this component exposes (server/producer) or consumes (client/consumer)",
+            "properties": {
+                "id": {
+                    "$ref": "common.json#/$defs/slugId"
+                },
+                "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Human-readable interface name, e.g. CreateIntent or OrderCreatedEvent"
+                },
+                "role": {
+                    "type": "string",
+                    "enum": [
+                        "EXPOSED",
+                        "CONSUMED"
+                    ],
+                    "description": "EXPOSED: this component serves requests or publishes events; CONSUMED: this component calls an external/peer API or subscribes to events"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "HTTP",
+                        "EVENT",
+                        "RPC",
+                        "BATCH"
+                    ],
+                    "description": "Interface style determining which transport binding block is required"
+                },
+                "protocol": {
+                    "$ref": "common.json#/$defs/communicationProtocol"
+                },
+                "description": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "version": {
+                    "type": "string",
+                    "description": "Contract version, e.g. v1"
+                },
+                "useCaseIds": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "common.json#/$defs/slugId"
+                    },
+                    "uniqueItems": true,
+                    "description": "IDs of primaryResponsibilityDecisionRecord use cases served by this interface",
+                    "x-integrity": "must-reference-existing-use-case-id"
+                },
+                "http": {
+                    "type": "object",
+                    "description": "HTTP binding (required when kind is HTTP)",
+                    "properties": {
+                        "method": {
+                            "type": "string",
+                            "enum": [
+                                "GET",
+                                "POST",
+                                "PUT",
+                                "PATCH",
+                                "DELETE",
+                                "HEAD"
+                            ]
+                        },
+                        "path": {
+                            "type": "string",
+                            "pattern": "^/",
+                            "description": "URL path template, e.g. /v1/intents/{intentId}"
+                        },
+                        "queryParams": {
+                            "$ref": "#/$defs/schemaRef"
+                        },
+                        "requestBody": {
+                            "$ref": "#/$defs/schemaRef"
+                        },
+                        "responseBody": {
+                            "$ref": "#/$defs/schemaRef"
+                        }
+                    },
+                    "required": [
+                        "method",
+                        "path"
+                    ],
+                    "allOf": [
+                        {
+                            "if": {
+                                "properties": {
+                                    "method": {
+                                        "enum": [
+                                            "GET",
+                                            "HEAD"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "method"
+                                ]
+                            },
+                            "then": {
+                                "not": {
+                                    "required": [
+                                        "requestBody"
+                                    ]
+                                }
+                            }
+                        }
+                    ],
+                    "additionalProperties": false
+                },
+                "event": {
+                    "type": "object",
+                    "description": "Asynchronous event/queue binding (required when kind is EVENT)",
+                    "properties": {
+                        "channel": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "Topic, queue, or webhook event name"
+                        },
+                        "payload": {
+                            "$ref": "#/$defs/schemaRef"
+                        },
+                        "orderingKey": {
+                            "type": "string",
+                            "description": "Partition or ordering key field, if ordering is required"
+                        },
+                        "deliveryGuarantee": {
+                            "type": "string",
+                            "enum": [
+                                "AT_MOST_ONCE",
+                                "AT_LEAST_ONCE",
+                                "EXACTLY_ONCE"
+                            ]
+                        }
+                    },
+                    "required": [
+                        "channel",
+                        "payload"
+                    ],
+                    "additionalProperties": false
+                },
+                "rpc": {
+                    "type": "object",
+                    "description": "gRPC/GraphQL/SOAP operation binding (required when kind is RPC)",
+                    "properties": {
+                        "operation": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "Service.Method or GraphQL query/mutation name"
+                        },
+                        "request": {
+                            "$ref": "#/$defs/schemaRef"
+                        },
+                        "response": {
+                            "$ref": "#/$defs/schemaRef"
+                        }
+                    },
+                    "required": [
+                        "operation",
+                        "request",
+                        "response"
+                    ],
+                    "additionalProperties": false
+                },
+                "batch": {
+                    "type": "object",
+                    "description": "Batch file or object-storage binding (required when kind is BATCH)",
+                    "properties": {
+                        "locationPattern": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "Bucket/prefix or file path pattern"
+                        },
+                        "fileFormat": {
+                            "type": "string",
+                            "enum": [
+                                "JSONL",
+                                "CSV",
+                                "PARQUET",
+                                "AVRO",
+                                "XML"
+                            ]
+                        },
+                        "recordSchema": {
+                            "$ref": "#/$defs/schemaRef"
+                        }
+                    },
+                    "required": [
+                        "locationPattern",
+                        "fileFormat",
+                        "recordSchema"
+                    ],
+                    "additionalProperties": false
+                },
+                "errorCodes": {
+                    "type": "array",
+                    "description": "Additional interface-specific errors beyond referenced useCase.errors",
+                    "items": {
+                        "$ref": "common.json#/$defs/errorSpec"
+                    }
+                },
+                "securityOverride": {
+                    "type": "object",
+                    "description": "Overrides edge and component-level auth/authz/rate-limit rules for this specific interface",
+                    "properties": {
+                        "authentication": {
+                            "$ref": "common.json#/$defs/authRequirement"
+                        },
+                        "authorization": {
+                            "$ref": "common.json#/$defs/authzRequirement"
+                        },
+                        "rateLimit": {
+                            "type": "string",
+                            "description": "Rate limit policy for this interface, e.g. 100 req/min per API key"
+                        },
+                        "notes": {
+                            "type": "string",
+                            "description": "Additional interface-level security constraints"
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "metricIds": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "common.json#/$defs/slugId"
+                    },
+                    "uniqueItems": true,
+                    "description": "IDs of systemMetricsDecisionRecord or businessMetricsDecisionRecord entries monitoring this interface",
+                    "x-integrity": "must-reference-existing-metric-id"
+                },
+                "idempotent": {
+                    "type": "boolean",
+                    "description": "Whether repeated identical invocations produce the same state without duplicate side effects"
+                }
+            },
+            "required": [
+                "id",
+                "name",
+                "role",
+                "kind",
+                "protocol",
+                "description"
+            ],
+            "allOf": [
+                {
+                    "if": {
+                        "properties": {
+                            "kind": {
+                                "const": "HTTP"
+                            }
+                        }
+                    },
+                    "then": {
+                        "required": [
+                            "http"
+                        ],
+                        "not": {
+                            "anyOf": [
+                                {
+                                    "required": [
+                                        "event"
+                                    ]
+                                },
+                                {
+                                    "required": [
+                                        "rpc"
+                                    ]
+                                },
+                                {
+                                    "required": [
+                                        "batch"
+                                    ]
+                                }
+                            ]
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "kind": {
+                                "const": "EVENT"
+                            }
+                        }
+                    },
+                    "then": {
+                        "required": [
+                            "event"
+                        ],
+                        "not": {
+                            "anyOf": [
+                                {
+                                    "required": [
+                                        "http"
+                                    ]
+                                },
+                                {
+                                    "required": [
+                                        "rpc"
+                                    ]
+                                },
+                                {
+                                    "required": [
+                                        "batch"
+                                    ]
+                                }
+                            ]
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "kind": {
+                                "const": "RPC"
+                            }
+                        }
+                    },
+                    "then": {
+                        "required": [
+                            "rpc"
+                        ],
+                        "not": {
+                            "anyOf": [
+                                {
+                                    "required": [
+                                        "http"
+                                    ]
+                                },
+                                {
+                                    "required": [
+                                        "event"
+                                    ]
+                                },
+                                {
+                                    "required": [
+                                        "batch"
+                                    ]
+                                }
+                            ]
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "kind": {
+                                "const": "BATCH"
+                            }
+                        }
+                    },
+                    "then": {
+                        "required": [
+                            "batch"
+                        ],
+                        "not": {
+                            "anyOf": [
+                                {
+                                    "required": [
+                                        "http"
+                                    ]
+                                },
+                                {
+                                    "required": [
+                                        "event"
+                                    ]
+                                },
+                                {
+                                    "required": [
+                                        "rpc"
+                                    ]
+                                }
+                            ]
+                        }
+                    }
+                }
+            ],
+            "additionalProperties": false
+        },
+        "securityControl": {
+            "type": "object",
+            "description": "A concrete security control scoped to data state and classification",
+            "properties": {
+                "control": {
+                    "type": "string",
+                    "enum": [
+                        "TLS",
+                        "ENCRYPTION_AT_REST",
+                        "FIELD_LEVEL_ENCRYPTION",
+                        "TOKENIZATION",
+                        "HASHING",
+                        "MASKING",
+                        "INPUT_VALIDATION",
+                        "OUTPUT_ENCODING",
+                        "PARAMETERIZED_QUERIES",
+                        "KEY_MANAGEMENT_KMS",
+                        "CERT_PINNING",
+                        "WAF"
+                    ],
+                    "description": "Security control to implement (mTLS is configured via authMethod; audit logging via auditTrailDecisionRecord; secrets via infrastructureDecisionRecord.secretsManagement; rate limits via interfaceContracts[].securityOverride)"
+                },
+                "dataState": {
+                    "type": "string",
+                    "enum": [
+                        "AT_REST",
+                        "IN_TRANSIT",
+                        "IN_USE",
+                        "ALL"
+                    ],
+                    "description": "Data lifecycle state protected by this control"
+                },
+                "dataClassifications": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "common.json#/$defs/dataClassification"
+                    },
+                    "minItems": 1,
+                    "uniqueItems": true
+                },
+                "description": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "How and why this control is enforced"
+                },
+                "implementation": {
+                    "type": "string",
+                    "description": "Concrete standard/tool, e.g. AES-256-GCM via AWS KMS, TLS 1.3 minimum"
+                }
+            },
+            "required": [
+                "control",
+                "dataState",
+                "dataClassifications",
+                "description"
+            ],
+            "additionalProperties": false
+        },
+        "metricTarget": {
+            "type": "object",
+            "description": "Unambiguous numeric objective: either a scalar threshold OR a percentile budget list",
+            "oneOf": [
+                {
+                    "properties": {
+                        "operator": {
+                            "$ref": "common.json#/$defs/comparisonOperator"
+                        },
+                        "value": {
+                            "type": "number",
+                            "minimum": 0
+                        }
+                    },
+                    "required": [
+                        "operator",
+                        "value"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "properties": {
+                        "percentiles": {
+                            "type": "array",
+                            "minItems": 1,
+                            "items": {
+                                "$ref": "common.json#/$defs/percentileTarget"
+                            }
+                        }
+                    },
+                    "required": [
+                        "percentiles"
+                    ],
+                    "additionalProperties": false
+                }
+            ]
+        },
+        "systemMetric": {
+            "type": "object",
+            "description": "Operational metric with SLI/SLO/SLA targets, measurement, storage, runbook, and alerting",
+            "properties": {
+                "id": {
+                    "$ref": "common.json#/$defs/slugId"
+                },
+                "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Metric identifier emitted to telemetry backend, e.g. http_request_duration_seconds"
+                },
+                "category": {
+                    "type": "string",
+                    "enum": [
+                        "TRAFFIC",
+                        "LATENCY",
+                        "ERRORS",
+                        "SATURATION",
+                        "AVAILABILITY",
+                        "CUSTOM"
+                    ]
+                },
+                "description": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "unit": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Unit shared by SLI/SLO/SLA numeric targets, e.g. ms, percent, requests/sec"
+                },
+                "sli": {
+                    "type": "object",
+                    "properties": {
+                        "definition": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "goodEvent": {
+                            "type": "string"
+                        },
+                        "validEvent": {
+                            "type": "string"
+                        }
+                    },
+                    "required": [
+                        "definition"
+                    ],
+                    "additionalProperties": false
+                },
+                "slo": {
+                    "type": "object",
+                    "properties": {
+                        "objective": {
+                            "$ref": "#/$defs/metricTarget"
+                        },
+                        "window": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "Measurement window, e.g. 30d rolling"
+                        }
+                    },
+                    "required": [
+                        "objective",
+                        "window"
+                    ],
+                    "additionalProperties": false
+                },
+                "sla": {
+                    "type": "object",
+                    "properties": {
+                        "objective": {
+                            "$ref": "#/$defs/metricTarget"
+                        },
+                        "window": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "consequence": {
+                            "type": "string"
+                        }
+                    },
+                    "required": [
+                        "objective",
+                        "window"
+                    ],
+                    "additionalProperties": false
+                },
+                "measurement": {
+                    "type": "object",
+                    "properties": {
+                        "source": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "intervalSeconds": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    },
+                    "required": [
+                        "source"
+                    ],
+                    "additionalProperties": false
+                },
+                "storage": {
+                    "type": "object",
+                    "properties": {
+                        "backend": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "retention": {
+                            "type": "string",
+                            "minLength": 1
+                        }
+                    },
+                    "required": [
+                        "backend",
+                        "retention"
+                    ],
+                    "additionalProperties": false
+                },
+                "runbook": {
+                    "type": "string",
+                    "description": "URL or repo path to alert triage runbook"
+                },
+                "alerting": {
+                    "type": "object",
+                    "properties": {
+                        "severity": {
+                            "type": "string",
+                            "enum": [
+                                "INFO",
+                                "WARNING",
+                                "HIGH",
+                                "CRITICAL"
+                            ]
+                        },
+                        "condition": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "channels": {
+                            "type": "array",
+                            "minItems": 1,
+                            "items": {
+                                "type": "string",
+                                "enum": [
+                                    "EMAIL",
+                                    "SMS",
+                                    "PHONE_CALL",
+                                    "PUSH",
+                                    "SLACK",
+                                    "GRAFANA",
+                                    "PAGERDUTY",
+                                    "WEBHOOK"
+                                ]
+                            },
+                            "uniqueItems": true
+                        }
+                    },
+                    "required": [
+                        "severity",
+                        "condition",
+                        "channels"
+                    ],
+                    "additionalProperties": false
+                }
+            },
+            "required": [
+                "id",
+                "name",
+                "category",
+                "description",
+                "unit",
+                "measurement",
+                "storage"
+            ],
+            "additionalProperties": false
+        },
+        "okr": {
+            "type": "object",
+            "description": "Objective & Key Result context",
+            "properties": {
+                "outcome": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "intent": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "window": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "target": {
+                    "type": "object",
+                    "properties": {
+                        "value": {
+                            "type": "number"
+                        },
+                        "direction": {
+                            "type": "string",
+                            "enum": [
+                                "INCREASE",
+                                "DECREASE",
+                                "MAINTAIN"
+                            ]
+                        }
+                    },
+                    "required": [
+                        "value",
+                        "direction"
+                    ],
+                    "additionalProperties": false
+                }
+            },
+            "required": [
+                "outcome",
+                "intent",
+                "window"
+            ],
+            "additionalProperties": false
+        },
+        "businessMetric": {
+            "type": "object",
+            "description": "Business metric tied to an OKR",
+            "properties": {
+                "id": {
+                    "$ref": "common.json#/$defs/slugId"
+                },
+                "name": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "description": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "unit": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "okr": {
+                    "$ref": "#/$defs/okr"
+                },
+                "measurement": {
+                    "type": "object",
+                    "properties": {
+                        "source": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "interval": {
+                            "type": "string"
+                        },
+                        "baselineValue": {
+                            "type": "number"
+                        }
+                    },
+                    "required": [
+                        "source"
+                    ],
+                    "additionalProperties": false
+                },
+                "storage": {
+                    "type": "object",
+                    "properties": {
+                        "backend": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "retention": {
+                            "type": "string",
+                            "minLength": 1
+                        }
+                    },
+                    "required": [
+                        "backend",
+                        "retention"
+                    ],
+                    "additionalProperties": false
+                },
+                "reporting": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "id",
+                "name",
+                "description",
+                "unit",
+                "okr"
+            ],
+            "additionalProperties": false
+        },
+        "logEvent": {
+            "type": "object",
+            "description": "A structured log event this component must emit",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "level": {
+                    "$ref": "common.json#/$defs/logLevel"
+                },
+                "milestone": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Marks a key lifecycle milestone log event that must never be sampled out"
+                },
+                "description": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "fields": {
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "minLength": 1
+                    },
+                    "uniqueItems": true
+                }
+            },
+            "required": [
+                "name",
+                "level",
+                "description"
+            ],
+            "additionalProperties": false
+        },
+        "loggingConfig": {
+            "type": "object",
+            "description": "Structured logging, PII/secret masking, and distributed tracing configuration",
+            "properties": {
+                "library": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Logging library, e.g. structlog, pino, winston, slog"
+                },
+                "format": {
+                    "type": "string",
+                    "enum": [
+                        "JSON",
+                        "KEY_VALUE"
+                    ]
+                },
+                "levels": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "common.json#/$defs/logLevel"
+                    },
+                    "uniqueItems": true
+                },
+                "correlationIdHeader": {
+                    "type": "string",
+                    "default": "X-Correlation-Id",
+                    "description": "HTTP/message header propagated into every log record"
+                },
+                "events": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/logEvent"
+                    }
+                },
+                "criticalAreas": {
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "minLength": 1
+                    },
+                    "uniqueItems": true
+                },
+                "secretMasking": {
+                    "type": "object",
+                    "properties": {
+                        "enabled": {
+                            "type": "boolean"
+                        },
+                        "fields": {
+                            "type": "array",
+                            "minItems": 1,
+                            "items": {
+                                "type": "string",
+                                "minLength": 1
+                            },
+                            "uniqueItems": true
+                        },
+                        "patterns": {
+                            "type": "array",
+                            "minItems": 1,
+                            "items": {
+                                "type": "string",
+                                "minLength": 1
+                            },
+                            "uniqueItems": true
+                        }
+                    },
+                    "required": [
+                        "enabled"
+                    ],
+                    "allOf": [
+                        {
+                            "if": {
+                                "properties": {
+                                    "enabled": {
+                                        "const": true
+                                    }
+                                }
+                            },
+                            "then": {
+                                "anyOf": [
+                                    {
+                                        "required": [
+                                            "fields"
+                                        ]
+                                    },
+                                    {
+                                        "required": [
+                                            "patterns"
+                                        ]
+                                    }
+                                ]
+                            }
+                        }
+                    ],
+                    "additionalProperties": false
+                },
+                "logSampling": {
+                    "type": "object",
+                    "description": "Sampling rules strictly for application logs (trace sampling lives under tracing.sampling)",
+                    "properties": {
+                        "ratio": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                        },
+                        "alwaysSampleLevels": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "common.json#/$defs/logLevel"
+                            },
+                            "uniqueItems": true
+                        }
+                    },
+                    "required": [
+                        "ratio"
+                    ],
+                    "additionalProperties": false
+                },
+                "tracing": {
+                    "type": "object",
+                    "description": "Single source of truth for distributed trace, span, and baggage propagation",
+                    "properties": {
+                        "enabled": {
+                            "type": "boolean"
+                        },
+                        "backend": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "propagationFormat": {
+                            "type": "string",
+                            "enum": [
+                                "W3C_TRACEPARENT",
+                                "B3",
+                                "JAEGER",
+                                "DATADOG",
+                                "CUSTOM"
+                            ]
+                        },
+                        "propagateBaggage": {
+                            "type": "boolean",
+                            "default": false
+                        },
+                        "defaultSpanKind": {
+                            "type": "string",
+                            "enum": [
+                                "INTERNAL",
+                                "SERVER",
+                                "CLIENT",
+                                "PRODUCER",
+                                "CONSUMER",
+                                "AGENT"
+                            ]
+                        },
+                        "agentSpans": {
+                            "type": "object",
+                            "properties": {
+                                "enabled": {
+                                    "type": "boolean"
+                                },
+                                "spanTypes": {
+                                    "type": "array",
+                                    "minItems": 1,
+                                    "items": {
+                                        "type": "string",
+                                        "enum": [
+                                            "AGENT_RUN",
+                                            "AGENT_STEP",
+                                            "LLM_CALL",
+                                            "TOOL_CALL",
+                                            "RETRIEVAL",
+                                            "DECISION"
+                                        ]
+                                    },
+                                    "uniqueItems": true
+                                },
+                                "captureIo": {
+                                    "type": "boolean"
+                                },
+                                "tokenMetrics": {
+                                    "type": "boolean"
+                                }
+                            },
+                            "required": [
+                                "enabled"
+                            ],
+                            "allOf": [
+                                {
+                                    "if": {
+                                        "properties": {
+                                            "enabled": {
+                                                "const": true
+                                            }
+                                        }
+                                    },
+                                    "then": {
+                                        "required": [
+                                            "spanTypes"
+                                        ]
+                                    }
+                                }
+                            ],
+                            "additionalProperties": false
+                        },
+                        "sampling": {
+                            "type": "object",
+                            "properties": {
+                                "ratio": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                },
+                                "tailSampling": {
+                                    "type": "boolean"
+                                }
+                            },
+                            "required": [
+                                "ratio"
+                            ],
+                            "additionalProperties": false
+                        },
+                        "retention": {
+                            "type": "string"
+                        }
+                    },
+                    "required": [
+                        "enabled"
+                    ],
+                    "allOf": [
+                        {
+                            "if": {
+                                "properties": {
+                                    "enabled": {
+                                        "const": true
+                                    }
+                                }
+                            },
+                            "then": {
+                                "required": [
+                                    "backend",
+                                    "propagationFormat"
+                                ]
+                            }
+                        }
+                    ],
+                    "additionalProperties": false
+                },
+                "sinks": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "type": {
+                                "type": "string",
+                                "enum": [
+                                    "STDOUT",
+                                    "FILE",
+                                    "LOKI",
+                                    "ELK",
+                                    "CLOUDWATCH",
+                                    "DATADOG",
+                                    "KAFKA"
+                                ]
+                            },
+                            "destination": {
+                                "type": "string"
+                            },
+                            "minLevel": {
+                                "$ref": "common.json#/$defs/logLevel"
+                            }
+                        },
+                        "required": [
+                            "type"
+                        ],
+                        "additionalProperties": false
+                    }
+                },
+                "retention": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "library",
+                "format",
+                "levels",
+                "secretMasking",
+                "tracing"
+            ],
+            "additionalProperties": false
+        },
+        "auditEvent": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "trigger": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "capture": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "ACTOR",
+                            "ACTION",
+                            "ENTITY",
+                            "BEFORE_STATE",
+                            "AFTER_STATE",
+                            "TIMESTAMP",
+                            "CORRELATION_ID",
+                            "IP_ADDRESS",
+                            "REASON",
+                            "CONSENT_SNAPSHOT"
+                        ]
+                    },
+                    "uniqueItems": true
+                },
+                "piiHandling": {
+                    "type": "string",
+                    "enum": [
+                        "RAW",
+                        "REDACTED",
+                        "HASHED",
+                        "EXCLUDED"
+                    ]
+                }
+            },
+            "required": [
+                "name",
+                "trigger",
+                "capture",
+                "piiHandling"
+            ],
+            "additionalProperties": false
+        },
+        "auditTrailConfig": {
+            "type": "object",
             "properties": {
                 "required": {
-                    "type": "boolean",
-                    "description": "Whether this component must produce and maintain an SBOM"
+                    "type": "boolean"
+                },
+                "purpose": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "LEGAL",
+                            "COMPLIANCE",
+                            "REGULATORY",
+                            "RETROSPECTIVE",
+                            "SECURITY",
+                            "FINANCIAL",
+                            "DISPUTE_RESOLUTION"
+                        ]
+                    },
+                    "uniqueItems": true
+                },
+                "events": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/$defs/auditEvent"
+                    }
+                },
+                "retention": {
+                    "type": "object",
+                    "properties": {
+                        "period": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "legalBasis": {
+                            "type": "string"
+                        },
+                        "purgePolicy": {
+                            "type": "string"
+                        }
+                    },
+                    "required": [
+                        "period"
+                    ],
+                    "additionalProperties": false
+                },
+                "integrity": {
+                    "type": "object",
+                    "properties": {
+                        "immutable": {
+                            "type": "boolean"
+                        },
+                        "hashChain": {
+                            "type": "boolean"
+                        },
+                        "signed": {
+                            "type": "boolean"
+                        },
+                        "wormStorage": {
+                            "type": "boolean"
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "storage": {
+                    "type": "object",
+                    "properties": {
+                        "backend": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "separateFromOperational": {
+                            "type": "boolean"
+                        }
+                    },
+                    "required": [
+                        "backend"
+                    ],
+                    "additionalProperties": false
+                },
+                "access": {
+                    "type": "object",
+                    "properties": {
+                        "roles": {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "minLength": 1
+                            },
+                            "uniqueItems": true
+                        },
+                        "customerVisible": {
+                            "type": "boolean"
+                        },
+                        "exportFormat": {
+                            "type": "string"
+                        }
+                    },
+                    "additionalProperties": false
+                }
+            },
+            "required": [
+                "required"
+            ],
+            "allOf": [
+                {
+                    "if": {
+                        "properties": {
+                            "required": {
+                                "const": true
+                            }
+                        }
+                    },
+                    "then": {
+                        "required": [
+                            "purpose",
+                            "events",
+                            "retention",
+                            "storage"
+                        ]
+                    }
+                }
+            ],
+            "additionalProperties": false
+        },
+        "sbomComponent": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "version": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "supplier": {
+                    "type": "string"
+                },
+                "license": {
+                    "type": "string"
+                },
+                "purl": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "name",
+                "version"
+            ],
+            "additionalProperties": false
+        },
+        "sbomConfig": {
+            "type": "object",
+            "properties": {
+                "required": {
+                    "type": "boolean"
                 },
                 "format": {
                     "type": "string",
@@ -235,12 +1688,11 @@
                         "SPDX",
                         "CYCLONEDX",
                         "SWID"
-                    ],
-                    "description": "SBOM standard format to produce"
+                    ]
                 },
                 "scope": {
                     "type": "array",
-                    "description": "What the SBOM covers",
+                    "minItems": 1,
                     "items": {
                         "type": "string",
                         "enum": [
@@ -256,11 +1708,10 @@
                 },
                 "generation": {
                     "type": "object",
-                    "description": "How the SBOM is generated",
                     "properties": {
                         "tool": {
                             "type": "string",
-                            "description": "SBOM generation tool, e.g. syft, cdxgen, trivy, cyclonedx-maven-plugin"
+                            "minLength": 1
                         },
                         "trigger": {
                             "type": "string",
@@ -270,32 +1721,32 @@
                                 "PER_COMMIT",
                                 "SCHEDULED",
                                 "ON_DEMAND"
-                            ],
-                            "description": "When the SBOM is generated"
+                            ]
                         },
                         "automation": {
-                            "type": "string",
-                            "description": "Where generation runs, e.g. CI pipeline step"
+                            "type": "string"
                         }
                     },
                     "required": [
                         "tool",
                         "trigger"
-                    ]
+                    ],
+                    "additionalProperties": false
                 },
                 "vulnerabilityScanning": {
                     "type": "object",
-                    "description": "Vulnerability scanning tied to the SBOM/component inventory",
                     "properties": {
                         "enabled": {
                             "type": "boolean"
                         },
                         "tools": {
                             "type": "array",
-                            "description": "Scanning tools, e.g. Grype, Trivy, Snyk, OWASP Dependency-Check",
+                            "minItems": 1,
                             "items": {
-                                "type": "string"
-                            }
+                                "type": "string",
+                                "minLength": 1
+                            },
+                            "uniqueItems": true
                         },
                         "severityThreshold": {
                             "type": "string",
@@ -305,21 +1756,36 @@
                                 "MEDIUM",
                                 "LOW",
                                 "NONE"
-                            ],
-                            "description": "Minimum severity that fails the build/gate"
+                            ]
                         },
                         "cadence": {
-                            "type": "string",
-                            "description": "Scan cadence, e.g. every build, daily, on dependency change"
+                            "type": "string"
                         }
                     },
                     "required": [
                         "enabled"
-                    ]
+                    ],
+                    "allOf": [
+                        {
+                            "if": {
+                                "properties": {
+                                    "enabled": {
+                                        "const": true
+                                    }
+                                }
+                            },
+                            "then": {
+                                "required": [
+                                    "tools",
+                                    "severityThreshold"
+                                ]
+                            }
+                        }
+                    ],
+                    "additionalProperties": false
                 },
                 "licenseCompliance": {
                     "type": "object",
-                    "description": "License policy enforcement over SBOM components",
                     "properties": {
                         "policy": {
                             "type": "string",
@@ -328,513 +1794,154 @@
                                 "DENYLIST",
                                 "REVIEW_REQUIRED",
                                 "NONE"
-                            ],
-                            "description": "License enforcement mode"
+                            ]
                         },
                         "allowedLicenses": {
                             "type": "array",
+                            "minItems": 1,
                             "items": {
-                                "type": "string"
+                                "type": "string",
+                                "minLength": 1
                             },
-                            "description": "Allowed license identifiers when policy is STRICT_ALLOWLIST"
+                            "uniqueItems": true
                         },
                         "deniedLicenses": {
                             "type": "array",
+                            "minItems": 1,
                             "items": {
-                                "type": "string"
+                                "type": "string",
+                                "minLength": 1
                             },
-                            "description": "Denied license identifiers, e.g. GPL-3.0 for proprietary distribution"
+                            "uniqueItems": true
                         }
-                    }
+                    },
+                    "required": [
+                        "policy"
+                    ],
+                    "allOf": [
+                        {
+                            "if": {
+                                "properties": {
+                                    "policy": {
+                                        "const": "STRICT_ALLOWLIST"
+                                    }
+                                }
+                            },
+                            "then": {
+                                "required": [
+                                    "allowedLicenses"
+                                ],
+                                "not": {
+                                    "required": [
+                                        "deniedLicenses"
+                                    ]
+                                }
+                            }
+                        },
+                        {
+                            "if": {
+                                "properties": {
+                                    "policy": {
+                                        "const": "DENYLIST"
+                                    }
+                                }
+                            },
+                            "then": {
+                                "required": [
+                                    "deniedLicenses"
+                                ],
+                                "not": {
+                                    "required": [
+                                        "allowedLicenses"
+                                    ]
+                                }
+                            }
+                        }
+                    ],
+                    "additionalProperties": false
                 },
                 "storage": {
                     "type": "object",
-                    "description": "Where SBOMs are stored and distributed",
                     "properties": {
                         "location": {
                             "type": "string",
-                            "description": "Artifact repository/path, e.g. registry, S3, release assets"
+                            "minLength": 1
                         },
                         "signed": {
-                            "type": "boolean",
-                            "description": "Whether the SBOM is cryptographically signed (e.g. Sigstore/cosign)"
+                            "type": "boolean"
                         },
                         "retention": {
-                            "type": "string",
-                            "description": "How long SBOMs are retained, e.g. lifetime of the release"
+                            "type": "string"
                         }
                     },
                     "required": [
                         "location"
-                    ]
+                    ],
+                    "additionalProperties": false
                 },
                 "consumers": {
                     "type": "array",
-                    "description": "Who consumes the SBOM — security teams, customers, auditors, regulators",
                     "items": {
-                        "type": "string"
-                    }
+                        "type": "string",
+                        "minLength": 1
+                    },
+                    "uniqueItems": true
                 },
                 "components": {
                     "type": "array",
-                    "description": "Notable components that must be explicitly tracked in the SBOM",
                     "items": {
                         "$ref": "#/$defs/sbomComponent"
                     }
                 }
             },
             "required": [
-                "required",
-                "format"
-            ]
-        },
-        "communicationPattern": {
-            "type": "object",
-            "properties": {
-                "pattern": {
-                    "type": "string",
-                    "description": "Communication pattern, e.g. REST API, gRPC, message queue (pub/sub), webhook, polling, websocket"
-                },
-                "direction": {
-                    "type": "string",
-                    "enum": [
-                        "inbound",
-                        "outbound",
-                        "bidirectional"
-                    ],
-                    "description": "Direction of communication relative to this component"
-                },
-                "description": {
-                    "type": "string",
-                    "description": "How this pattern is used by the component"
-                },
-                "useCases": {
-                    "type": "array",
-                    "description": "Intents of the use cases this communication pattern serves",
-                    "items": {
-                        "type": "string",
-                        "description": "communication pattern item"
-                    }
-                }
-            },
-            "required": [
-                "pattern",
-                "direction",
-                "description"
+                "required"
             ],
-            "description": "A communication pattern the component can use, optionally tied to use cases"
-        },
-        "percentileTargets": {
-            "type": "array",
-            "description": "Percentile targets/budgets in the metric's unit, e.g. [{\"percentile\": \"p95\", \"value\": 300, \"operator\": \"lt\"}]",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "percentile": {
-                        "type": "string",
-                        "description": "Percentile label, e.g. p50, p90, p95, p99"
-                    },
-                    "value": {
-                        "type": "number",
-                        "description": "Target/budget value in the metric's unit"
-                    },
-                    "operator": {
-                        "type": "string",
-                        "enum": [
-                            "lt",
-                            "lte",
-                            "gt",
-                            "gte",
-                            "eq"
-                        ],
-                        "description": "Comparison operator for the target; defaults to lt"
-                    }
-                },
-                "required": [
-                    "percentile",
-                    "value"
-                ],
-                "description": "Array of percentile targets, each with percentile, value, and operator"
-            }
-        },
-        "okr": {
-            "type": "object",
-            "description": "Objective & Key Result context this metric ladders up to",
-            "properties": {
-                "outcome": {
-                    "type": "string",
-                    "description": "The business outcome this metric supports, e.g. increase card benefit capture rate"
-                },
-                "intent": {
-                    "type": "string",
-                    "description": "The outcome intent — what we are trying to achieve or move"
-                },
-                "window": {
-                    "type": "string",
-                    "description": "Outcome duration window, e.g. 30d, Q1-FY27, Jan-Mar 2027"
-                },
-                "target": {
-                    "type": "object",
-                    "description": "Target value for the OKR period",
-                    "properties": {
-                        "value": {
-                            "type": "number",
-                            "description": "Target numeric value for the OKR period"
-                        },
-                        "direction": {
-                            "type": "string",
-                            "enum": [
-                                "increase",
-                                "decrease",
-                                "maintain"
-                            ],
-                            "description": "Whether the metric should go up, down, or stay within bounds"
+            "allOf": [
+                {
+                    "if": {
+                        "properties": {
+                            "required": {
+                                "const": true
+                            }
                         }
                     },
-                    "required": [
-                        "value",
-                        "direction"
-                    ]
+                    "then": {
+                        "required": [
+                            "format",
+                            "scope",
+                            "generation"
+                        ]
+                    }
                 }
-            },
-            "required": [
-                "outcome",
-                "intent",
-                "window"
-            ]
+            ],
+            "additionalProperties": false
         },
         "computeResource": {
             "type": "object",
             "properties": {
                 "cpu": {
-                    "type": "string",
-                    "description": "CPU allocation, e.g. 2 vCPU, 500m"
+                    "type": "string"
                 },
                 "memory": {
-                    "type": "string",
-                    "description": "Memory allocation, e.g. 4Gi"
+                    "type": "string"
                 },
                 "storage": {
-                    "type": "string",
-                    "description": "Storage allocation/type, e.g. 50Gi gp3, local SSD"
+                    "type": "string"
                 },
                 "gpu": {
                     "type": "boolean",
-                    "description": "Whether GPU resources are required"
+                    "default": false
                 },
                 "notes": {
                     "type": "string"
                 }
-            }
-        },
-        "auditEvent": {
-            "type": "object",
-            "properties": {
-                "name": {
-                    "type": "string",
-                    "description": "Audit event name, e.g. profile.updated, consent.revoked, recommendation.served"
-                },
-                "trigger": {
-                    "type": "string",
-                    "description": "What causes this event, e.g. user action, system job, admin override"
-                },
-                "capture": {
-                    "type": "array",
-                    "description": "Data to capture per event",
-                    "items": {
-                        "type": "string",
-                        "enum": [
-                            "ACTOR",
-                            "ACTION",
-                            "ENTITY",
-                            "BEFORE_STATE",
-                            "AFTER_STATE",
-                            "TIMESTAMP",
-                            "CORRELATION_ID",
-                            "IP_ADDRESS",
-                            "REASON",
-                            "CONSENT_SNAPSHOT"
-                        ],
-                        "description": "audit event item"
-                    },
-                    "uniqueItems": true
-                },
-                "piiHandling": {
-                    "type": "string",
-                    "enum": [
-                        "RAW",
-                        "REDACTED",
-                        "HASHED",
-                        "EXCLUDED"
-                    ],
-                    "description": "How PII is treated in this audit event"
-                }
             },
-            "required": [
-                "name",
-                "trigger",
-                "capture"
-            ],
-            "description": "An auditable action/state change"
-        },
-        "loggingConfig": {
-            "type": "object",
-            "description": "Logging design for this component — what to log, library, levels, secret masking, and distributed logging/tracing parameters",
-            "properties": {
-                "library": {
-                    "type": "string",
-                    "description": "Logging library/framework, e.g. structlog, pino, winston, slog"
-                },
-                "format": {
-                    "type": "string",
-                    "enum": [
-                        "JSON",
-                        "KEY_VALUE"
-                    ],
-                    "description": "Log output format — JSON preferred for machine parsing"
-                },
-                "levels": {
-                    "type": "array",
-                    "description": "Log levels enabled for this component",
-                    "items": {
-                        "type": "string",
-                        "enum": [
-                            "TRACE",
-                            "DEBUG",
-                            "INFO",
-                            "WARNING",
-                            "ERROR",
-                            "FATAL",
-                            "MILESTONE"
-                        ],
-                        "description": "logging config item"
-                    },
-                    "uniqueItems": true
-                },
-                "events": {
-                    "type": "array",
-                    "description": "Specific events/signals this component must log",
-                    "items": {
-                        "$ref": "#/$defs/logEvent"
-                    }
-                },
-                "criticalAreas": {
-                    "type": "array",
-                    "description": "Code areas/flows that must always be logged (e.g. auth decisions, payments, PII access, kill-switch flips)",
-                    "items": {
-                        "type": "string",
-                        "description": "logging config item"
-                    }
-                },
-                "secretMasking": {
-                    "type": "object",
-                    "description": "Secret/PII masking rules applied before logs leave the process",
-                    "properties": {
-                        "enabled": {
-                            "type": "boolean",
-                            "description": "Whether secret/PII masking is enforced before logs leave the process"
-                        },
-                        "fields": {
-                            "type": "array",
-                            "description": "Field names/keys whose values must be masked or redacted",
-                            "items": {
-                                "type": "string",
-                                "description": "logging config item"
-                            }
-                        },
-                        "patterns": {
-                            "type": "array",
-                            "description": "Regex patterns for masking secrets inside free-text messages",
-                            "items": {
-                                "type": "string",
-                                "description": "logging config item"
-                            }
-                        }
-                    },
-                    "required": [
-                        "enabled"
-                    ]
-                },
-                "distributedContext": {
-                    "type": "object",
-                    "description": "Distributed tracing/correlation parameters propagated across services — enables a single trace to move through multiple components for transparent, end-to-end traceability",
-                    "properties": {
-                        "correlationId": {
-                            "type": "boolean",
-                            "description": "Propagate X-Correlation-Id across calls"
-                        },
-                        "traceId": {
-                            "type": "boolean",
-                            "description": "Propagate W3C traceparent / trace ids so one trace spans multiple components"
-                        },
-                        "spanId": {
-                            "type": "boolean",
-                            "description": "Emit span ids for trace stitching across component boundaries"
-                        },
-                        "baggage": {
-                            "type": "boolean",
-                            "description": "Propagate baggage items (e.g. customer_id, intent_id, agent_run_id) across boundaries"
-                        }
-                    }
-                },
-                "tracing": {
-                    "type": "object",
-                    "description": "Distributed tracing configuration — spans and traces that give transparent, well-defined traceability across components, including agentic AI flows (LLM calls, tool calls, agent steps)",
-                    "properties": {
-                        "enabled": {
-                            "type": "boolean",
-                            "description": "Whether distributed tracing is enabled for this component"
-                        },
-                        "backend": {
-                            "type": "string",
-                            "description": "Tracing backend, e.g. OpenTelemetry Collector → Jaeger/Tempo/Zipkin, Datadog, Cloud Trace"
-                        },
-                        "propagationFormat": {
-                            "type": "string",
-                            "enum": [
-                                "W3C_TRACEPARENT",
-                                "B3",
-                                "JAEGER",
-                                "DATADOG",
-                                "CUSTOM"
-                            ],
-                            "description": "Context propagation format — W3C traceparent recommended"
-                        },
-                        "spanKind": {
-                            "type": "string",
-                            "enum": [
-                                "INTERNAL",
-                                "SERVER",
-                                "CLIENT",
-                                "PRODUCER",
-                                "CONSUMER",
-                                "AGENT"
-                            ],
-                            "description": "Default span kind for this component's operations"
-                        },
-                        "agentSpans": {
-                            "type": "object",
-                            "description": "Span conventions for agentic AI flows — each agent step/tool call/LLM invocation becomes a span linked into the parent trace",
-                            "properties": {
-                                "enabled": {
-                                    "type": "boolean",
-                                    "description": "Whether agentic spans (agent run/step, LLM/tool calls) are emitted"
-                                },
-                                "spanTypes": {
-                                    "type": "array",
-                                    "description": "Agentic span types to emit",
-                                    "items": {
-                                        "type": "string",
-                                        "enum": [
-                                            "AGENT_RUN",
-                                            "AGENT_STEP",
-                                            "LLM_CALL",
-                                            "TOOL_CALL",
-                                            "RETRIEVAL",
-                                            "DECISION"
-                                        ],
-                                        "description": "logging config item"
-                                    },
-                                    "uniqueItems": true
-                                },
-                                "captureIo": {
-                                    "type": "boolean",
-                                    "description": "Capture inputs/outputs on agent spans (subject to secret masking) for replay/debugging"
-                                },
-                                "tokenMetrics": {
-                                    "type": "boolean",
-                                    "description": "Record token usage, model name, latency on LLM_CALL spans"
-                                }
-                            }
-                        },
-                        "sampling": {
-                            "type": "object",
-                            "description": "Trace sampling configuration",
-                            "properties": {
-                                "ratio": {
-                                    "type": "number",
-                                    "description": "Head-based sampling ratio 0.0–1.0"
-                                },
-                                "tailSampling": {
-                                    "type": "boolean",
-                                    "description": "Enable tail-based sampling at the collector for error/slow trace retention"
-                                }
-                            }
-                        },
-                        "retention": {
-                            "type": "string",
-                            "description": "How long traces/spans are retained, e.g. 7d full, 30d sampled"
-                        }
-                    },
-                    "required": [
-                        "enabled"
-                    ]
-                },
-                "sampling": {
-                    "type": "object",
-                    "description": "Log/trace sampling configuration",
-                    "properties": {
-                        "ratio": {
-                            "type": "number",
-                            "description": "Sampling ratio 0.0–1.0; 1.0 = log everything"
-                        },
-                        "alwaysSampleLevels": {
-                            "type": "array",
-                            "description": "Levels never sampled out, e.g. ERROR, FATAL, MILESTONE",
-                            "items": {
-                                "type": "string",
-                                "description": "logging config item"
-                            }
-                        }
-                    }
-                },
-                "sinks": {
-                    "type": "array",
-                    "description": "Where logs are shipped",
-                    "items": {
-                        "type": "object",
-                        "properties": {
-                            "type": {
-                                "type": "string",
-                                "enum": [
-                                    "STDOUT",
-                                    "FILE",
-                                    "LOKI",
-                                    "ELK",
-                                    "CLOUDWATCH",
-                                    "DATADOG",
-                                    "KAFKA"
-                                ],
-                                "description": "Log sink type"
-                            },
-                            "destination": {
-                                "type": "string",
-                                "description": "Endpoint/topic/collection name"
-                            },
-                            "minLevel": {
-                                "type": "string",
-                                "description": "Minimum level shipped to this sink"
-                            }
-                        },
-                        "required": [
-                            "type"
-                        ],
-                        "description": "logging config item"
-                    }
-                },
-                "retention": {
-                    "type": "string",
-                    "description": "How long logs are retained, e.g. 30d hot, 1y cold"
-                }
-            },
-            "required": [
-                "library",
-                "format",
-                "levels"
-            ]
+            "additionalProperties": false
         },
         "scalingPolicy": {
             "type": "object",
+            "description": "Single source of truth for instance/replica counts and scaling behavior",
             "properties": {
                 "strategy": {
                     "type": "string",
@@ -844,525 +1951,66 @@
                         "HORIZONTAL",
                         "AUTO",
                         "SERVERLESS"
-                    ],
-                    "description": "Scaling approach"
+                    ]
                 },
                 "minInstances": {
                     "type": "integer",
-                    "description": "Minimum replica/instance count"
+                    "minimum": 0
                 },
                 "maxInstances": {
                     "type": "integer",
-                    "description": "Maximum replica/instance count"
+                    "minimum": 1
                 },
                 "triggers": {
                     "type": "array",
-                    "description": "Signals that drive scaling, e.g. CPU%, queue depth, request rate",
                     "items": {
-                        "type": "string"
-                    }
+                        "type": "string",
+                        "minLength": 1
+                    },
+                    "uniqueItems": true
                 }
             },
             "required": [
                 "strategy"
-            ]
-        },
-        "auditTrailConfig": {
-            "type": "object",
-            "description": "Audit trail design — whether needed for legal or retrospective use, retention, integrity, storage, and what to capture",
-            "properties": {
-                "required": {
-                    "type": "boolean",
-                    "description": "Whether this component must maintain an audit trail"
-                },
-                "purpose": {
-                    "type": "array",
-                    "description": "Why the audit trail is needed",
-                    "items": {
-                        "type": "string",
-                        "enum": [
-                            "LEGAL",
-                            "COMPLIANCE",
-                            "REGULATORY",
-                            "RETROSPECTIVE",
-                            "SECURITY",
-                            "FINANCIAL",
-                            "DISPUTE_RESOLUTION"
-                        ],
-                        "description": "audit trail config item"
-                    },
-                    "uniqueItems": true
-                },
-                "events": {
-                    "type": "array",
-                    "description": "Actions/state changes that must be audited",
-                    "items": {
-                        "$ref": "#/$defs/auditEvent"
-                    }
-                },
-                "retention": {
-                    "type": "object",
-                    "description": "Retention requirements for audit records",
-                    "properties": {
-                        "period": {
-                            "type": "string",
-                            "description": "e.g. 7 years, 90 days, indefinite"
-                        },
-                        "legalBasis": {
-                            "type": "string",
-                            "description": "Regulation/policy driving the period, e.g. RBI guidelines, GDPR"
-                        },
-                        "purgePolicy": {
-                            "type": "string",
-                            "description": "How/when records are purged after retention expires"
-                        }
-                    },
-                    "required": [
-                        "period"
-                    ]
-                },
-                "integrity": {
-                    "type": "object",
-                    "description": "How audit records are protected against tampering",
-                    "properties": {
-                        "immutable": {
-                            "type": "boolean",
-                            "description": "Records cannot be updated or deleted"
-                        },
-                        "hashChain": {
-                            "type": "boolean",
-                            "description": "Each record includes a hash of the previous record"
-                        },
-                        "signed": {
-                            "type": "boolean",
-                            "description": "Records are cryptographically signed"
-                        },
-                        "wormStorage": {
-                            "type": "boolean",
-                            "description": "Write-once-read-many storage backend"
-                        }
-                    }
-                },
-                "storage": {
-                    "type": "object",
-                    "description": "Where audit records are stored",
-                    "properties": {
-                        "backend": {
-                            "type": "string",
-                            "description": "e.g. append-only Postgres table, Kafka audit.events topic + S3 archive"
-                        },
-                        "separateFromOperational": {
-                            "type": "boolean",
-                            "description": "Audit store isolated from operational databases"
-                        }
-                    },
-                    "required": [
-                        "backend"
-                    ]
-                },
-                "access": {
-                    "type": "object",
-                    "description": "Who can read audit records",
-                    "properties": {
-                        "roles": {
-                            "type": "array",
-                            "description": "Roles permitted to query audit records",
-                            "items": {
-                                "type": "string",
-                                "description": "audit trail config item"
-                            }
-                        },
-                        "customerVisible": {
-                            "type": "boolean",
-                            "description": "Whether customers can view their own audit trail"
-                        },
-                        "exportFormat": {
-                            "type": "string",
-                            "description": "e.g. JSON, CSV, SIEM export"
-                        }
-                    }
-                }
-            },
-            "required": [
-                "required"
-            ]
-        },
-        "businessMetric": {
-            "type": "object",
-            "properties": {
-                "name": {
-                    "type": "string",
-                    "description": "Metric name, e.g. weekly_active_customers, benefit_capture_rate"
-                },
-                "description": {
-                    "type": "string",
-                    "description": "What the metric measures and why it matters to the business"
-                },
-                "unit": {
-                    "type": "string",
-                    "description": "Unit of measure, e.g. count, percent, currency, ratio"
-                },
-                "okr": {
-                    "$ref": "#/$defs/okr"
-                },
-                "measurement": {
-                    "type": "object",
-                    "description": "How the metric value is produced",
-                    "properties": {
-                        "source": {
-                            "type": "string",
-                            "description": "Where the value comes from, e.g. analytics query, event stream aggregation, billing ledger"
-                        },
-                        "interval": {
-                            "type": "string",
-                            "description": "Refresh cadence, e.g. hourly, daily, real-time"
-                        },
-                        "currentValue": {
-                            "type": "number",
-                            "description": "Latest known measurement value"
-                        }
-                    },
-                    "required": [
-                        "source"
-                    ]
-                },
-                "storage": {
-                    "type": "object",
-                    "description": "Where metric data is stored and for how long",
-                    "properties": {
-                        "backend": {
-                            "type": "string",
-                            "description": "e.g. data warehouse, analytics DB, spreadsheet"
-                        },
-                        "retention": {
-                            "type": "string",
-                            "description": "e.g. 13 months for OKR review cycles"
-                        }
-                    },
-                    "required": [
-                        "backend",
-                        "retention"
-                    ]
-                },
-                "reporting": {
-                    "type": "string",
-                    "description": "Dashboard/report reference where this metric is reviewed, e.g. OKR review deck, BI dashboard link"
-                }
-            },
-            "required": [
-                "name",
-                "description",
-                "okr"
             ],
-            "description": "A business metric tied to an OKR, with unit, measurement, storage, and reporting"
-        },
-        "outputContract": {
-            "type": "object",
-            "properties": {
-                "name": {
-                    "type": "string",
-                    "description": "Name of the output data contract"
-                },
-                "description": {
-                    "type": "string",
-                    "description": "What this data represents and when it flows"
-                },
-                "schema": {
-                    "type": "object",
-                    "description": "JSON Schema describing the structure of this data"
-                },
-                "consumers": {
-                    "type": "array",
-                    "description": "Downstream systems/components that consume this output",
-                    "items": {
-                        "type": "string",
-                        "description": "output contract item"
-                    }
-                },
-                "channel": {
-                    "type": "string",
-                    "description": "How the data is delivered, e.g. REST API, gRPC, Kafka topic, S3 object, webhook"
-                }
-            },
-            "required": [
-                "name",
-                "description",
-                "schema"
-            ],
-            "description": "An output data contract — data the component produces, with schema, consumers, and channel"
-        },
-        "logEvent": {
-            "type": "object",
-            "properties": {
-                "name": {
-                    "type": "string",
-                    "description": "Event name, e.g. artifact.processed, recommendation.served"
-                },
-                "level": {
-                    "type": "string",
-                    "enum": [
-                        "TRACE",
-                        "DEBUG",
-                        "INFO",
-                        "WARNING",
-                        "ERROR",
-                        "FATAL",
-                        "MILESTONE"
-                    ],
-                    "description": "Level at which this event is logged"
-                },
-                "description": {
-                    "type": "string",
-                    "description": "When this event is emitted and what it captures"
-                },
-                "fields": {
-                    "type": "array",
-                    "description": "Structured fields the event must carry",
-                    "items": {
-                        "type": "string",
-                        "description": "log event item"
-                    }
-                }
-            },
-            "required": [
-                "name",
-                "level",
-                "description"
-            ],
-            "description": "A log event the component must emit"
-        },
-        "systemMetric": {
-            "type": "object",
-            "properties": {
-                "name": {
-                    "type": "string",
-                    "description": "Metric name, e.g. http_request_duration_seconds, queue_depth"
-                },
-                "category": {
-                    "type": "string",
-                    "enum": [
-                        "TRAFFIC",
-                        "LATENCY",
-                        "ERRORS",
-                        "SATURATION",
-                        "AVAILABILITY",
-                        "CUSTOM"
-                    ],
-                    "description": "Golden-signal category or custom classification"
-                },
-                "description": {
-                    "type": "string",
-                    "description": "What the metric measures and why it matters for this component"
-                },
-                "unit": {
-                    "type": "string",
-                    "description": "Unit of measure, e.g. seconds, requests/sec, percent, bytes"
-                },
-                "sli": {
-                    "type": "object",
-                    "description": "Service Level Indicator — the measured experience of the service",
-                    "properties": {
-                        "definition": {
-                            "type": "string",
-                            "description": "How the SLI is computed, e.g. good requests / total requests"
-                        },
-                        "goodEvent": {
-                            "type": "string",
-                            "description": "What counts as a good event"
-                        },
-                        "validEvent": {
-                            "type": "string",
-                            "description": "What counts as a valid (total) event"
-                        },
-                        "percentiles": {
-                            "$ref": "#/$defs/percentileTargets"
-                        }
-                    },
-                    "required": [
-                        "definition"
-                    ]
-                },
-                "slo": {
-                    "type": "object",
-                    "description": "Service Level Objective — internal target for the SLI",
-                    "properties": {
-                        "target": {
-                            "type": "string",
-                            "description": "Target value, e.g. 99.9% or < 300ms"
-                        },
-                        "window": {
-                            "type": "string",
-                            "description": "Measurement window, e.g. 30d rolling"
-                        },
-                        "percentiles": {
-                            "$ref": "#/$defs/percentileTargets"
-                        }
-                    },
-                    "required": [
-                        "target"
-                    ]
-                },
-                "sla": {
-                    "type": "object",
-                    "description": "Service Level Agreement — external commitment, if any",
-                    "properties": {
-                        "target": {
-                            "type": "string",
-                            "description": "SLA target value, e.g. 99.9% uptime or < 500ms"
-                        },
-                        "window": {
-                            "type": "string",
-                            "description": "SLA measurement window, e.g. calendar month"
-                        },
-                        "consequence": {
-                            "type": "string",
-                            "description": "Penalty/credit terms if breached"
-                        },
-                        "percentiles": {
-                            "$ref": "#/$defs/percentileTargets"
-                        }
-                    },
-                    "required": [
-                        "target"
-                    ]
-                },
-                "measurement": {
-                    "type": "object",
-                    "description": "How the metric is collected",
-                    "properties": {
-                        "source": {
-                            "type": "string",
-                            "description": "Instrumentation point, e.g. FastAPI middleware, Kafka consumer lag exporter"
-                        },
-                        "intervalSeconds": {
-                            "type": "integer",
-                            "description": "Scrape/evaluation interval"
-                        }
-                    },
-                    "required": [
-                        "source"
-                    ]
-                },
-                "storage": {
-                    "type": "object",
-                    "description": "Where metric data is stored and for how long",
-                    "properties": {
-                        "backend": {
-                            "type": "string",
-                            "description": "e.g. Prometheus, CloudWatch, Datadog"
-                        },
-                        "retention": {
-                            "type": "string",
-                            "description": "e.g. 15d raw, 1y aggregated"
-                        }
-                    },
-                    "required": [
-                        "backend",
-                        "retention"
-                    ]
-                },
-                "runbook": {
-                    "type": "string",
-                    "description": "Link or reference to the runbook for diagnosing/mitigating this metric's alerts"
-                },
-                "alerting": {
-                    "type": "object",
-                    "description": "Alert configuration for this metric",
-                    "properties": {
-                        "severity": {
-                            "type": "string",
-                            "enum": [
-                                "INFO",
-                                "WARNING",
-                                "HIGH",
-                                "CRITICAL"
-                            ],
-                            "description": "Alert severity level"
-                        },
-                        "condition": {
-                            "type": "string",
-                            "description": "Alert condition, e.g. p99 > 2s for 5m"
-                        },
-                        "channels": {
-                            "type": "array",
-                            "description": "Channels used to deliver the alert",
-                            "items": {
-                                "type": "string",
+            "allOf": [
+                {
+                    "if": {
+                        "properties": {
+                            "strategy": {
                                 "enum": [
-                                    "EMAIL",
-                                    "SMS",
-                                    "PHONE_CALL",
-                                    "PUSH",
-                                    "SLACK",
-                                    "GRAFANA",
-                                    "PAGERDUTY",
-                                    "WEBHOOK"
-                                ],
-                                "description": "system metric item"
-                            },
-                            "uniqueItems": true
+                                    "HORIZONTAL",
+                                    "AUTO"
+                                ]
+                            }
                         }
                     },
-                    "required": [
-                        "severity",
-                        "condition",
-                        "channels"
-                    ]
+                    "then": {
+                        "required": [
+                            "minInstances",
+                            "maxInstances"
+                        ]
+                    }
                 }
-            },
-            "required": [
-                "name",
-                "category",
-                "description",
-                "measurement",
-                "storage"
             ],
-            "description": "A system metric with SLI/SLO/SLA targets, measurement, storage, runbook, and alerting"
-        },
-        "ownedDataModel": {
-            "type": "object",
-            "properties": {
-                "name": {
-                    "type": "string",
-                    "description": "Name of the owned data model"
-                },
-                "description": {
-                    "type": "string",
-                    "description": "What this data model represents"
-                },
-                "schema": {
-                    "type": "object",
-                    "description": "JSON Schema describing the structure of this data model"
-                },
-                "lifecycle": {
-                    "type": "string",
-                    "description": "Lifecycle states and transitions this component owns (e.g. draft → active → retired)"
-                },
-                "retention": {
-                    "type": "string",
-                    "description": "How long records of this model are retained and when/how they are purged"
-                }
-            },
-            "required": [
-                "name",
-                "description",
-                "schema"
-            ],
-            "description": "A data model owned by this component — lifecycle strictly maintained here"
+            "additionalProperties": false,
+            "x-integrity": "When both minInstances and maxInstances are specified, minInstances MUST be <= maxInstances"
         },
         "availabilityTarget": {
             "type": "object",
+            "description": "Fault-domain placement and disaster-recovery objectives (instance counts belong in scalingPolicy)",
             "properties": {
                 "regions": {
                     "type": "array",
-                    "description": "Regions/zones the component spans",
+                    "minItems": 1,
                     "items": {
-                        "type": "string"
-                    }
+                        "type": "string",
+                        "minLength": 1
+                    },
+                    "uniqueItems": true
                 },
-                "replicas": {
-                    "type": "integer",
-                    "description": "Replica count across failure domains"
+                "multiAz": {
+                    "type": "boolean"
                 },
                 "rto": {
                     "type": "string",
@@ -1372,166 +2020,11 @@
                     "type": "string",
                     "description": "Recovery Point Objective, e.g. < 5min data loss"
                 }
-            }
-        },
-        "inputContract": {
-            "type": "object",
-            "properties": {
-                "name": {
-                    "type": "string",
-                    "description": "Name of the input data contract"
-                },
-                "description": {
-                    "type": "string",
-                    "description": "What this data represents and when it flows"
-                },
-                "schema": {
-                    "type": "object",
-                    "description": "JSON Schema describing the structure of this data"
-                },
-                "source": {
-                    "type": "string",
-                    "description": "Where the input originates, e.g. upstream service name, Kafka topic, uploaded file, scheduler"
-                },
-                "channel": {
-                    "type": "string",
-                    "description": "How the data arrives, e.g. REST API, gRPC, Kafka topic, S3 object, file drop"
-                }
             },
-            "required": [
-                "name",
-                "description",
-                "schema"
-            ],
-            "description": "An input data contract — data the component accepts, with schema, origin, and channel"
-        },
-        "securityControl": {
-            "type": "object",
-            "properties": {
-                "control": {
-                    "type": "string",
-                    "enum": [
-                        "TLS",
-                        "MTLS",
-                        "ENCRYPTION_AT_REST",
-                        "FIELD_LEVEL_ENCRYPTION",
-                        "TOKENIZATION",
-                        "HASHING",
-                        "MASKING",
-                        "INPUT_VALIDATION",
-                        "OUTPUT_ENCODING",
-                        "PARAMETERIZED_QUERIES",
-                        "SECRETS_MANAGEMENT",
-                        "KEY_MANAGEMENT_KMS",
-                        "CERT_PINNING",
-                        "RATE_LIMITING",
-                        "WAF",
-                        "AUDIT_LOGGING"
-                    ],
-                    "description": "The security control to implement"
-                },
-                "dataState": {
-                    "type": "string",
-                    "enum": [
-                        "AT_REST",
-                        "IN_TRANSIT",
-                        "IN_USE",
-                        "ALL"
-                    ],
-                    "description": "Where the control applies relative to the data lifecycle"
-                },
-                "dataClassifications": {
-                    "type": "array",
-                    "description": "Data classifications this control protects",
-                    "items": {
-                        "$ref": "#/$defs/dataClassification"
-                    },
-                    "uniqueItems": true
-                },
-                "description": {
-                    "type": "string",
-                    "description": "How and why this control is applied in this component"
-                },
-                "implementation": {
-                    "type": "string",
-                    "description": "Implementation guidance, e.g. AES-256-GCM via KMS, TLS 1.3 minimum, library/tool to use"
-                }
-            },
-            "required": [
-                "control",
-                "dataState",
-                "dataClassifications",
-                "description"
-            ],
-            "description": "A security control the component must implement, scoped to data state and classification"
-        },
-        "sbomComponent": {
-            "type": "object",
-            "properties": {
-                "name": {
-                    "type": "string",
-                    "description": "Component/package name"
-                },
-                "version": {
-                    "type": "string",
-                    "description": "Component/package version"
-                },
-                "supplier": {
-                    "type": "string",
-                    "description": "Supplier or source of the component"
-                },
-                "license": {
-                    "type": "string",
-                    "description": "License identifier, e.g. MIT, Apache-2.0"
-                },
-                "purl": {
-                    "type": "string",
-                    "description": "Package URL identifying the component"
-                }
-            },
-            "required": [
-                "name",
-                "version"
-            ]
-        },
-        "useCase": {
-            "type": "object",
-            "properties": {
-                "intent": {
-                    "type": "string",
-                    "description": "What the actor is trying to achieve"
-                },
-                "description": {
-                    "type": "string",
-                    "description": "Detailed description of the use case"
-                },
-                "validation": {
-                    "type": "array",
-                    "description": "Validation rules that apply to this use case",
-                    "items": {
-                        "type": "string",
-                        "description": "use case item"
-                    }
-                },
-                "errors": {
-                    "type": "array",
-                    "description": "Errors this use case can produce",
-                    "items": {
-                        "$ref": "#/$defs/useCaseError"
-                    }
-                }
-            },
-            "required": [
-                "intent",
-                "description",
-                "validation",
-                "errors"
-            ],
-            "description": "A single use case of the component — intent, description, validation rules, and possible errors"
+            "additionalProperties": false
         },
         "infrastructureConfig": {
             "type": "object",
-            "description": "Deployment and infrastructure decisions for this component — where it deploys, compute model, resource allocation, scaling, availability, and IaC",
             "properties": {
                 "deploymentTarget": {
                     "type": "string",
@@ -1542,20 +2035,23 @@
                         "EDGE",
                         "MULTI_CLOUD",
                         "LOCAL_DEV"
-                    ],
-                    "description": "Where the component is deployed"
+                    ]
                 },
-                "cloudProvider": {
-                    "type": "string",
-                    "enum": [
-                        "AWS",
-                        "AZURE",
-                        "GCP",
-                        "OCI",
-                        "OTHER",
-                        "NONE"
-                    ],
-                    "description": "Cloud provider when deploymentTarget is CLOUD/HYBRID/MULTI_CLOUD"
+                "cloudProviders": {
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "AWS",
+                            "AZURE",
+                            "GCP",
+                            "OCI",
+                            "OTHER"
+                        ]
+                    },
+                    "description": "Required for CLOUD, HYBRID, and MULTI_CLOUD (min 2 entries for MULTI_CLOUD); forbidden for ON_PREM and LOCAL_DEV"
                 },
                 "computeModel": {
                     "type": "string",
@@ -1567,74 +2063,61 @@
                         "MANAGED_SERVICE",
                         "CRON_JOB",
                         "STATIC"
-                    ],
-                    "description": "Compute/deployment model"
+                    ]
                 },
                 "runtime": {
-                    "type": "string",
-                    "description": "Runtime environment, e.g. python:3.12-slim, node:20, distroless"
+                    "type": "string"
                 },
                 "resources": {
-                    "type": "object",
-                    "description": "Compute resources allocated to this component — CPU, memory, storage, GPU",
                     "$ref": "#/$defs/computeResource"
                 },
                 "scaling": {
-                    "type": "object",
-                    "description": "Scaling policy — strategy, instance bounds, and triggers",
                     "$ref": "#/$defs/scalingPolicy"
                 },
                 "availability": {
-                    "type": "object",
-                    "description": "Availability target — regions, replicas, RTO/RPO",
                     "$ref": "#/$defs/availabilityTarget"
                 },
                 "networking": {
                     "type": "object",
-                    "description": "Network exposure and connectivity",
                     "properties": {
                         "ingress": {
-                            "type": "string",
-                            "description": "How traffic enters, e.g. via API gateway, public LB, internal only"
+                            "type": "string"
                         },
                         "egress": {
-                            "type": "string",
-                            "description": "Outbound connectivity rules"
+                            "type": "string"
                         },
                         "privateEndpoints": {
-                            "type": "boolean",
-                            "description": "Whether private endpoints/VPC-internal access are used"
+                            "type": "boolean"
                         },
                         "cdn": {
-                            "type": "boolean",
-                            "description": "Whether a CDN fronts this component"
+                            "type": "boolean"
                         }
-                    }
+                    },
+                    "additionalProperties": false
                 },
                 "iac": {
                     "type": "object",
-                    "description": "Infrastructure-as-code tooling",
                     "properties": {
                         "tool": {
                             "type": "string",
-                            "description": "e.g. Terraform, Pulumi, AWS CDK, Helm, Kustomize"
+                            "minLength": 1
                         },
                         "location": {
-                            "type": "string",
-                            "description": "Where IaC lives, e.g. infra/ in this repo, separate infra repo"
+                            "type": "string"
                         }
                     },
                     "required": [
                         "tool"
-                    ]
+                    ],
+                    "additionalProperties": false
                 },
                 "secretsManagement": {
                     "type": "string",
-                    "description": "Secrets/config management, e.g. AWS Secrets Manager, Vault, env vars via secrets store"
+                    "description": "Single source of truth for secrets/configuration management, e.g. AWS Secrets Manager, Vault"
                 },
                 "environments": {
                     "type": "array",
-                    "description": "Environments this component deploys to",
+                    "minItems": 1,
                     "items": {
                         "type": "string",
                         "enum": [
@@ -1649,209 +2132,74 @@
                     "uniqueItems": true
                 },
                 "costConstraints": {
-                    "type": "string",
-                    "description": "Budget/cost guardrails, e.g. monthly cap, spot instances allowed"
+                    "type": "string"
                 }
             },
             "required": [
                 "deploymentTarget",
                 "computeModel"
-            ]
-        },
-        "useCaseError": {
-            "type": "object",
-            "properties": {
-                "code": {
-                    "type": "string",
-                    "description": "Machine-readable error code"
-                },
-                "message": {
-                    "type": "string",
-                    "description": "Human-readable error message"
-                }
-            },
-            "required": [
-                "code",
-                "message"
             ],
-            "description": "An error a use case can produce"
-        },
-        "schemaRef": {
-            "type": "object",
-            "description": "Reference to a named data schema, optionally with an inline schema",
-            "properties": {
-                "name": {
-                    "type": "string",
-                    "description": "Name of the schema, matching a dataSchemaRecord entry"
-                },
-                "version": {
-                    "type": "string",
-                    "description": "Schema version, e.g. v1, semver"
-                },
-                "jsonSchema": {
-                    "type": "object",
-                    "description": "Inline JSON Schema when not referencing a named schema"
-                }
-            },
-            "required": [
-                "name"
-            ]
-        },
-        "dataSchema": {
-            "type": "object",
-            "properties": {
-                "name": {
-                    "type": "string",
-                    "description": "Well-defined schema name, e.g. spend_transaction.v1"
-                },
-                "description": {
-                    "type": "string",
-                    "description": "What this schema represents"
-                },
-                "jsonSchema": {
-                    "type": "object",
-                    "description": "The JSON Schema defining this data"
-                },
-                "versioning": {
-                    "type": "string",
-                    "description": "How this schema is versioned"
-                },
-                "owners": {
-                    "type": "array",
-                    "items": {
-                        "type": "string",
-                        "description": "data schema item"
-                    },
-                    "description": "Components/services that own or produce this schema"
-                }
-            },
-            "required": [
-                "name",
-                "jsonSchema"
-            ],
-            "description": "A named data schema with its JSON Schema definition"
-        },
-        "apiContract": {
-            "type": "object",
-            "properties": {
-                "name": {
-                    "type": "string",
-                    "description": "API name, e.g. POST /v1/intents"
-                },
-                "description": {
-                    "type": "string",
-                    "description": "What this API does"
-                },
-                "method": {
-                    "type": "string",
-                    "enum": [
-                        "GET",
-                        "POST",
-                        "PUT",
-                        "PATCH",
-                        "DELETE",
-                        "HEAD",
-                        "EVENT"
-                    ],
-                    "description": "HTTP method or EVENT for message-based interfaces"
-                },
-                "path": {
-                    "type": "string",
-                    "description": "Endpoint path or topic/event name"
-                },
-                "version": {
-                    "type": "string",
-                    "description": "API version, e.g. v1"
-                },
-                "request": {
-                    "$ref": "#/$defs/schemaRef"
-                },
-                "response": {
-                    "$ref": "#/$defs/schemaRef"
-                },
-                "errors": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/$defs/useCaseError"
-                    },
-                    "description": "Errors this API can return"
-                },
-                "security": {
-                    "type": "object",
-                    "properties": {
-                        "authentication": {
-                            "type": "array",
-                            "items": {
-                                "type": "string",
-                                "description": "api contract item"
-                            },
-                            "description": "Security parameters for this API"
-                        },
-                        "authorization": {
-                            "type": "array",
-                            "items": {
-                                "type": "string",
-                                "description": "api contract item"
-                            },
-                            "description": "Security parameters for this API"
-                        },
-                        "rateLimit": {
-                            "type": "string",
-                            "description": "Security parameters for this API"
-                        },
-                        "notes": {
-                            "type": "string",
-                            "description": "Security parameters for this API"
+            "allOf": [
+                {
+                    "if": {
+                        "properties": {
+                            "deploymentTarget": {
+                                "enum": [
+                                    "CLOUD",
+                                    "HYBRID"
+                                ]
+                            }
                         }
                     },
-                    "description": "Security parameters for this API"
-                },
-                "metrics": {
-                    "type": "array",
-                    "description": "Names of system/business metrics that cover this API",
-                    "items": {
-                        "type": "string",
-                        "description": "api contract item"
+                    "then": {
+                        "required": [
+                            "cloudProviders"
+                        ]
                     }
                 },
-                "idempotent": {
-                    "type": "boolean",
-                    "description": "Whether the endpoint is safe to retry"
-                }
-            },
-            "required": [
-                "name",
-                "method",
-                "request",
-                "response"
-            ],
-            "description": "An API contract — endpoint/event with schemas, security, errors, and metrics"
-        },
-        "measurementQuantity": {
-            "type": "object",
-            "properties": {
-                "value": {
-                    "type": "number",
-                    "description": "Measured value"
+                {
+                    "if": {
+                        "properties": {
+                            "deploymentTarget": {
+                                "const": "MULTI_CLOUD"
+                            }
+                        }
+                    },
+                    "then": {
+                        "required": [
+                            "cloudProviders"
+                        ],
+                        "properties": {
+                            "cloudProviders": {
+                                "minItems": 2
+                            }
+                        }
+                    }
                 },
-                "unit": {
-                    "type": "string",
-                    "description": "e.g. rows, GB, events/sec, req/sec"
-                },
-                "window": {
-                    "type": "string",
-                    "description": "Measurement window or horizon, e.g. per-day, 12-month projection"
+                {
+                    "if": {
+                        "properties": {
+                            "deploymentTarget": {
+                                "enum": [
+                                    "ON_PREM",
+                                    "LOCAL_DEV"
+                                ]
+                            }
+                        }
+                    },
+                    "then": {
+                        "not": {
+                            "required": [
+                                "cloudProviders"
+                            ]
+                        }
+                    }
                 }
-            },
-            "required": [
-                "value",
-                "unit"
             ],
-            "description": "A measured quantity with value, unit, and optional window"
+            "additionalProperties": false
         },
         "apiEvolutionPolicy": {
             "type": "object",
-            "description": "API evolution rules applying to ALL APIs of this component",
             "properties": {
                 "versioningStrategy": {
                     "type": "string",
@@ -1860,8 +2208,7 @@
                         "HEADER",
                         "MEDIA_TYPE",
                         "NONE"
-                    ],
-                    "description": "How API versions are expressed"
+                    ]
                 },
                 "backwardCompatibility": {
                     "type": "string",
@@ -1869,44 +2216,45 @@
                         "REQUIRED",
                         "BEST_EFFORT",
                         "NOT_REQUIRED"
-                    ],
-                    "description": "Backward compatibility requirement for new versions"
+                    ]
                 },
                 "deprecation": {
                     "type": "object",
                     "properties": {
                         "noticePeriod": {
                             "type": "string",
-                            "description": "e.g. 90 days, 2 release cycles"
+                            "minLength": 1,
+                            "description": "Minimum advance notice before retiring a version, e.g. 90 days"
                         },
                         "sunsetPolicy": {
                             "type": "string",
-                            "description": "How deprecated APIs are retired"
+                            "description": "Operational procedure for decommissioning deprecated versions"
                         },
                         "changelogRequired": {
                             "type": "boolean",
-                            "description": "Deprecation policy for APIs"
+                            "description": "Whether breaking/deprecation changes require a published changelog entry"
                         },
                         "migrationGuideRequired": {
                             "type": "boolean",
-                            "description": "Deprecation policy for APIs"
+                            "description": "Whether consumers must receive a migration guide before deprecation"
                         }
                     },
-                    "description": "Deprecation policy for APIs"
+                    "additionalProperties": false
                 },
                 "rules": {
                     "type": "array",
-                    "description": "Standing rules every API must follow",
                     "items": {
                         "type": "string",
-                        "description": "api evolution policy item"
-                    }
+                        "minLength": 1
+                    },
+                    "uniqueItems": true
                 }
             },
             "required": [
                 "versioningStrategy",
                 "backwardCompatibility"
-            ]
+            ],
+            "additionalProperties": false
         },
         "databaseChoice": {
             "type": "object",
@@ -1923,127 +2271,125 @@
                         "WAREHOUSE",
                         "VECTOR",
                         "MULTI"
-                    ],
-                    "description": "Database category needed"
+                    ]
                 },
                 "engine": {
                     "type": "string",
-                    "description": "Chosen tool, e.g. PostgreSQL, MongoDB, Redis, OpenSearch"
+                    "minLength": 1
                 },
                 "rationale": {
                     "type": "string",
-                    "description": "Why this DB fits the component's access patterns"
+                    "minLength": 1
                 },
                 "consistencyModel": {
-                    "type": "string",
-                    "enum": [
-                        "STRONG",
-                        "EVENTUAL",
-                        "SESSION"
-                    ],
-                    "description": "Consistency guarantees required"
+                    "$ref": "common.json#/$defs/consistencyModel"
                 },
                 "deployment": {
                     "type": "string",
-                    "description": "e.g. managed service, self-hosted, embedded"
+                    "enum": [
+                        "MANAGED_SERVICE",
+                        "SELF_HOSTED",
+                        "EMBEDDED"
+                    ]
                 }
             },
             "required": [
                 "category",
                 "engine",
-                "rationale"
+                "rationale",
+                "consistencyModel"
             ],
-            "description": "Database decision — category needed, chosen engine, and rationale"
+            "additionalProperties": false
         },
         "dataRetentionPolicy": {
             "type": "object",
+            "description": "Single source of truth for data retention across all models owned by this component",
             "properties": {
                 "defaultPeriod": {
                     "type": "string",
-                    "description": "Default retention for data in this component"
+                    "minLength": 1
                 },
-                "overrides": {
+                "modelOverrides": {
                     "type": "array",
-                    "description": "Per-data-model retention exceptions",
                     "items": {
                         "type": "object",
                         "properties": {
-                            "dataModel": {
-                                "type": "string",
-                                "description": "Name of the data model this retention override applies to"
+                            "dataModelId": {
+                                "$ref": "common.json#/$defs/slugId",
+                                "description": "References containedDataModelsDecisionRecord[].id",
+                                "x-integrity": "must-reference-existing-owned-data-model-id"
                             },
                             "period": {
                                 "type": "string",
-                                "description": "Retention period for this data model"
+                                "minLength": 1
                             },
                             "legalBasis": {
-                                "type": "string",
-                                "description": "Regulation/policy driving this retention period"
+                                "type": "string"
                             }
                         },
                         "required": [
-                            "dataModel",
+                            "dataModelId",
                             "period"
                         ],
-                        "description": "data retention policy item"
+                        "additionalProperties": false
                     }
                 },
                 "purgeMechanism": {
                     "type": "string",
-                    "description": "How expired data is deleted/anonymized"
+                    "minLength": 1
                 },
                 "archivePolicy": {
-                    "type": "string",
-                    "description": "Cold-storage/archive rules, if any"
+                    "type": "string"
                 },
                 "legalHold": {
-                    "type": "boolean",
-                    "description": "Whether legal holds can suspend purging"
+                    "type": "boolean"
                 }
             },
             "required": [
                 "defaultPeriod",
                 "purgeMechanism"
             ],
-            "description": "Data retention policy — default period, overrides, purge mechanism"
+            "additionalProperties": false
         },
         "governancePolicy": {
             "type": "object",
-            "description": "Data governance rules for data handled by this component",
             "properties": {
-                "classification": {
+                "dataClassifications": {
                     "type": "array",
-                    "description": "Data classifications handled",
+                    "minItems": 1,
                     "items": {
-                        "$ref": "#/$defs/dataClassification"
+                        "$ref": "common.json#/$defs/dataClassification"
                     },
-                    "uniqueItems": true
+                    "uniqueItems": true,
+                    "description": "Master list of data classifications handled by this component"
                 },
                 "steward": {
                     "type": "string",
-                    "description": "Team/role accountable for data quality and policy"
+                    "minLength": 1
                 },
                 "qualityRules": {
                     "type": "array",
                     "items": {
                         "type": "string",
-                        "description": "governance policy item"
+                        "minLength": 1
                     },
-                    "description": "Validation/freshness/completeness rules"
+                    "uniqueItems": true
                 },
                 "policies": {
                     "type": "array",
                     "items": {
                         "type": "string",
-                        "description": "governance policy item"
+                        "minLength": 1
                     },
-                    "description": "Policies this data is subject to, e.g. GDPR, RBI, PCI-DSS"
+                    "uniqueItems": true,
+                    "description": "Applicable regulatory or compliance frameworks, e.g. GDPR, PCI-DSS, RBI"
                 }
             },
             "required": [
-                "classification",
+                "dataClassifications",
                 "steward"
-            ]
+            ],
+            "additionalProperties": false
         },
         "accessPattern": {
             "type": "object",
@@ -2056,151 +2402,144 @@
                         "DELETE",
                         "BULK_READ",
                         "BULK_WRITE"
-                    ],
-                    "description": "Type of data operation"
+                    ]
                 },
                 "actors": {
                     "type": "array",
+                    "minItems": 1,
                     "items": {
                         "type": "string",
-                        "description": "access pattern item"
+                        "minLength": 1
                     },
-                    "description": "Who/what performs this access, e.g. service names, roles, customers"
+                    "uniqueItems": true
                 },
                 "constraints": {
                     "type": "array",
                     "items": {
                         "type": "string",
-                        "description": "access pattern item"
-                    },
-                    "description": "Row-level/security constraints applied"
+                        "minLength": 1
+                    }
                 },
                 "frequency": {
-                    "type": "string",
-                    "description": "How often this access happens"
+                    "type": "string"
                 }
             },
             "required": [
                 "operation",
                 "actors"
             ],
-            "description": "A single data access pattern — operation, actors, constraints, frequency"
+            "additionalProperties": false
         },
         "dataAccessPolicy": {
             "type": "object",
             "properties": {
                 "patterns": {
                     "type": "array",
+                    "minItems": 1,
                     "items": {
                         "$ref": "#/$defs/accessPattern"
-                    },
-                    "description": "Access patterns permitted on this component's data"
+                    }
                 },
-                "authorizationModel": {
-                    "type": "string",
-                    "description": "e.g. RBAC, ABAC, ownership-scoped, policy-as-code"
+                "authorizationOverride": {
+                    "$ref": "common.json#/$defs/authzRequirement",
+                    "description": "Optional data-layer authorization model when stricter than component authorizationDecisionRecord"
                 },
                 "crossComponentAccess": {
                     "type": "string",
-                    "description": "Rules for other components accessing this data"
+                    "description": "Explicit policy governing whether other components may read this datastore directly or only via exposed interfaces"
                 }
             },
             "required": [
                 "patterns"
             ],
-            "description": "Data access rules — patterns, authorization model, cross-component access"
+            "additionalProperties": false
         },
         "queryPattern": {
             "type": "object",
             "properties": {
+                "id": {
+                    "$ref": "common.json#/$defs/slugId"
+                },
                 "name": {
                     "type": "string",
-                    "description": "Name of the query pattern"
+                    "minLength": 1
                 },
                 "description": {
-                    "type": "string",
-                    "description": "What this query pattern represents"
+                    "type": "string"
                 },
                 "latencyTarget": {
                     "type": "object",
                     "properties": {
-                        "value": {
-                            "type": "number",
-                            "description": "Latency target for this query pattern"
+                        "target": {
+                            "$ref": "common.json#/$defs/percentileTarget"
                         },
                         "unit": {
                             "type": "string",
-                            "description": "Unit of the latency value, e.g. ms"
+                            "enum": [
+                                "MS",
+                                "SECONDS"
+                            ]
                         },
-                        "percentile": {
-                            "type": "string",
-                            "description": "Percentile the latency target applies to, e.g. p95, p99"
-                        },
-                        "tiedToSla": {
-                            "type": "boolean",
-                            "description": "Whether this latency is part of an SLA/SLO commitment"
+                        "linkedMetricId": {
+                            "$ref": "common.json#/$defs/slugId",
+                            "description": "Optional reference to systemMetricsDecisionRecord[].id enforcing this SLA/SLO",
+                            "x-integrity": "must-reference-existing-metric-id"
                         }
                     },
                     "required": [
-                        "value",
+                        "target",
                         "unit"
                     ],
-                    "description": "Latency target for this query pattern"
+                    "additionalProperties": false
                 },
                 "throughput": {
-                    "$ref": "#/$defs/measurementQuantity"
+                    "$ref": "common.json#/$defs/measurementQuantity"
                 },
-                "consistency": {
-                    "type": "string",
-                    "enum": [
-                        "STRONG",
-                        "EVENTUAL",
-                        "SESSION"
-                    ],
-                    "description": "Consistency level guaranteed for this query"
+                "consistencyOverride": {
+                    "$ref": "common.json#/$defs/consistencyModel",
+                    "description": "Per-query consistency override; MUST be supported by databaseDecisionRecord.engine (e.g. read-replica eventual reads on a strong primary)"
                 }
             },
             "required": [
+                "id",
                 "name",
                 "latencyTarget"
             ],
-            "description": "A query pattern with latency target (optionally SLA-tied), throughput, consistency"
+            "additionalProperties": false
         },
         "dataQueryPolicy": {
             "type": "object",
             "properties": {
                 "patterns": {
                     "type": "array",
+                    "minItems": 1,
                     "items": {
                         "$ref": "#/$defs/queryPattern"
-                    },
-                    "description": "Expected query patterns against this component's data"
+                    }
                 },
                 "indexStrategy": {
-                    "type": "string",
-                    "description": "Indexing approach for expected queries"
+                    "type": "string"
                 },
                 "readPatterns": {
                     "type": "array",
                     "items": {
                         "type": "string",
-                        "description": "data query policy item"
+                        "minLength": 1
                     },
-                    "description": "e.g. point lookups, range scans, aggregations, full-text"
+                    "uniqueItems": true
                 },
                 "adHocQueryPolicy": {
-                    "type": "string",
-                    "description": "Rules for ad-hoc/analytical queries against this data"
+                    "type": "string"
                 }
             },
             "required": [
                 "patterns"
             ],
-            "description": "Data query policy — patterns, index strategy, read patterns, ad-hoc rules"
+            "additionalProperties": false
         },
         "lineagePolicy": {
             "type": "object",
-            "description": "Data lineage — trace data flow, relations, and provenance across components",
+            "description": "Data lineage capture policy (upstream/downstream topology is derived exclusively from adr.json edges)",
             "properties": {
                 "trackingMethod": {
                     "type": "string",
@@ -2209,92 +2548,29 @@
                         "CUSTOM_EVENTS",
                         "MANUAL_DOCS",
                         "SCHEMA_ANNOTATIONS"
-                    ],
-                    "description": "How lineage is captured"
+                    ]
                 },
                 "ontology": {
-                    "type": "string",
-                    "description": "Ontology/taxonomy used to relate data across components"
+                    "type": "string"
                 },
                 "traceabilityRequirements": {
                     "type": "array",
-                    "description": "What must be traceable, e.g. field-level lineage, record provenance, transform history",
+                    "minItems": 1,
                     "items": {
                         "type": "string",
-                        "description": "lineage policy item"
-                    }
-                },
-                "upstreamSources": {
-                    "type": "array",
-                    "items": {
-                        "type": "string",
-                        "description": "lineage policy item"
+                        "minLength": 1
                     },
-                    "description": "Components/data this component consumes"
-                },
-                "downstreamConsumers": {
-                    "type": "array",
-                    "items": {
-                        "type": "string",
-                        "description": "lineage policy item"
-                    },
-                    "description": "Components/data this component feeds"
+                    "uniqueItems": true
                 },
                 "queryInterface": {
-                    "type": "string",
-                    "description": "How lineage is queried, e.g. lineage API, docs site"
+                    "type": "string"
                 }
             },
             "required": [
                 "trackingMethod",
                 "traceabilityRequirements"
-            ]
-        },
-        "dataClassification": {
-            "type": "string",
-            "enum": [
-                "PII",
-                "PCI_DSS",
-                "PAYMENT_CARD_DATA",
-                "FINANCIAL_DATA",
-                "HEALTH_DATA",
-                "CREDENTIALS_SECRETS",
-                "CONFIDENTIAL_BUSINESS",
-                "PUBLIC"
             ],
-            "description": "Data classification handled by this edge/record"
-        },
-        "authMethod": {
-            "type": "string",
-            "enum": [
-                "API_KEY",
-                "BASIC_AUTH",
-                "OAUTH2_CLIENT_CREDENTIALS",
-                "OAUTH2_AUTHORIZATION_CODE",
-                "OIDC_JWT_BEARER",
-                "MUTUAL_TLS",
-                "HMAC_REQUEST_SIGNING",
-                "AWS_SIGV4",
-                "SAML",
-                "SESSION_COOKIE",
-                "NONE_INTERNAL_TRUST"
-            ],
-            "description": "Authentication method"
-        },
-        "authorizationModel": {
-            "type": "string",
-            "enum": [
-                "RBAC",
-                "ABAC",
-                "POLICY_AS_CODE",
-                "SCOPE_BASED",
-                "ACL",
-                "CAPABILITY_BASED",
-                "MACAROON",
-                "OWNERSHIP_CHECK",
-                "NONE"
-            ],
-            "description": "Authorization model"
+            "additionalProperties": false
         }
     }
 }
